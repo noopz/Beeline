@@ -8,6 +8,7 @@
 --   1450 Moonglade: audit: none 2
 --   1454 Orgrimmar: audit: none 5, long 4
 --   1457 Darnassus: audit: too few walks
+--   1420 Tirisfal Glades: audit: none 4 (3.4.1 plans: the Shadowvale cave at 10,66, no mesh floor there yet)
 BeelineMeshIndex = {
   [1411] = "Beeline_MeshKalimdor", -- Durotar: 3.1 MB unpacked (+0.5 MB packed, with its continent's; 408 falls, +0.17 MB as a ghost), audit 61/61
   [1412] = "Beeline_MeshKalimdor", -- Mulgore: 2.3 MB unpacked (+0.4 MB packed, with its continent's; 597 falls, +0.26 MB as a ghost), audit 59/60
@@ -15,7 +16,6 @@ BeelineMeshIndex = {
   [1416] = "Beeline_MeshEK", -- Alterac Mountains: 2.3 MB unpacked (+0.4 MB packed, with its continent's; 525 falls, +0.23 MB as a ghost), audit 12/12
   [1417] = "Beeline_MeshEK", -- Arathi Highlands: 2.2 MB unpacked (+0.4 MB packed, with its continent's; 484 falls, +0.20 MB as a ghost), audit 56/56
   [1419] = "Beeline_MeshEK", -- Blasted Lands: 1.7 MB unpacked (+0.3 MB packed, with its continent's; 522 falls, +0.21 MB as a ghost), audit 18/18
-  [1420] = "Beeline_MeshEK", -- Tirisfal Glades: 3.6 MB unpacked (+0.6 MB packed, with its continent's; 665 falls, +0.28 MB as a ghost), audit 57/60
   [1421] = "Beeline_MeshEK", -- Silverpine Forest: 2.9 MB unpacked (+0.5 MB packed, with its continent's; 471 falls, +0.19 MB as a ghost), audit 60/60
   [1422] = "Beeline_MeshEK", -- Western Plaguelands: 3.1 MB unpacked (+0.5 MB packed, with its continent's; 520 falls, +0.23 MB as a ghost), audit 60/60
   [1423] = "Beeline_MeshEK", -- Eastern Plaguelands: 5.5 MB unpacked (+0.9 MB packed, with its continent's; 995 falls, +0.40 MB as a ghost), audit 61/61
@@ -49,7 +49,7 @@ BeelineMeshIndex = {
   [1455] = "Beeline_MeshEK", -- Ironforge: 0.5 MB unpacked (+0.1 MB packed, with its continent's), audit 57/59
   [1456] = "Beeline_MeshKalimdor", -- Thunder Bluff: 0.6 MB unpacked (+0.1 MB packed, with its continent's; 101 falls, +0.04 MB as a ghost), audit 57/59
   [1458] = "Beeline_MeshEK", -- Undercity: 0.8 MB unpacked (+0.1 MB packed, with its continent's), audit 60/60
-  [2482] = "Beeline_MeshKalimdor", -- Mount Hyjal: 1.9 MB unpacked (+0.4 MB packed, with its continent's; 388 falls, +0.16 MB as a ghost), audit 60/60
+  [2482] = "Beeline_MeshKalimdor", -- Mount Hyjal: 3.0 MB unpacked (+0.6 MB packed, with its continent's; 611 falls, +0.26 MB as a ghost), audit 60/60
   [2548] = "Beeline_MeshEK", -- Riverglades: 5.3 MB unpacked (+0.8 MB packed, with its continent's; 599 falls, +0.26 MB as a ghost), audit 60/60
   [2652] = "Beeline_MeshKalimdor", -- Shen'dralas: 0.9 MB unpacked (+0.2 MB packed, with its continent's; 273 falls, +0.12 MB as a ghost), audit 27/27
 }

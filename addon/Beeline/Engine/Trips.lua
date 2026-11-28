@@ -38,10 +38,17 @@ end
 -- -> { ride = true (ride straight there) | via = uiMap to fly to first, viaName, m, x, y = where to go, stop = step }
 Engine.FLIGHT_YARDS = 700 -- a flight costs about this much walking (take-off, the flight, landing)
 local function stepIndex(s) if not s then return nil end return planIndex().idx[s] end
+-- (the first step there you can do - Engine.VisitFirst: the trip's last leg named Umi Rumplesnicker, whose pick-up
+-- was done, for a visit whose hand-ins were blocked; none doable: the first placed there, as before)
+local thereTo -- (the zone placedThere asks for: one function, no closure per ask)
+local function placedThere(_, t) return t.m and t.x and not t.unknown and t.m == thereTo end
 local function firstStop(s)
   if s._stop then return s._stop end
   local i = stepIndex(s); if not i then return nil end
   local list = steps()
+  thereTo = s.to
+  local j0 = Engine.VisitFirst and Engine.VisitFirst(i, placedThere)
+  if j0 then return list[j0] end
   for j = i + 1, #list do
     local t = list[j]
     if isTrip(t) then return nil end
@@ -104,6 +111,33 @@ function Engine.TravelPlan(s)
   return plan
 end
 
+-- May the card's trip to step s start with your hearthstone? Not while the plan's next steps after it are around you
+-- in this zone (you'd hearth away and come back), nor inside a dungeon (Travel.HearthInn). The trip planner decides
+-- the rest: the bind known, the stone ready, a saving of at least its price (Travel.HearthValue).
+Engine.HEARTH_NEAR_YD = 600 -- yards: a next step this close to you, on your map, keeps the stone in your bags
+Engine.HEARTH_NEXT = 3      -- the plan's next steps after the trip's looked at
+function Engine.HearthOk(s, pm, px, py)
+  local i = stepIndex(s)
+  if not (i and pm and px) then return true end
+  local HBD = LibStub("HereBeDragons-2.0")
+  local hx, hy, hinst = HBD:GetWorldCoordinatesFromZone(px, py, pm)
+  if not hx then return true end
+  local list, n = steps(), 0
+  for j = i + 1, math.min(#list, i + 40) do
+    local t = list[j]
+    if t.m and t.x and not t.unknown and not isTrip(t) and Engine.Status(j) ~= "done" then
+      n = n + 1
+      if t.m == pm then
+        local x, y, inst = HBD:GetWorldCoordinatesFromZone(t.x, t.y, t.m)
+        if x and inst == hinst and (x - hx) ^ 2 + (y - hy) ^ 2 <= Engine.HEARTH_NEAR_YD ^ 2 then return false end
+      end
+      if n >= Engine.HEARTH_NEXT then break end
+    end
+  end
+  return true
+end
+local NO_HEARTH, HEARTH_OK = { hearth = false }, { hearth = true }
+
 -- any step: how to get there, when it is more than a walk.
 -- -> nil (a walk in the zone you are in, or unknown), or { how = "fly" | "via" | "ride", m, x, y = where the arrow
 --    points now, text = what to do, fm = flight master name when the arrow points at one }
@@ -113,9 +147,9 @@ end
 -- current trip): card, arrow and pins ask on every refresh and a trip costs ~15 ms.
 local tripMemo = {}
 -- (the situation, as values compared in place: no key string per ask)
-local function tripSame(m, pm, fx, fy, L, n, onTaxi, aboard, bind, last, bm, rejoin)
+local function tripSame(m, pm, fx, fy, L, n, onTaxi, aboard, bind, last, bm, rejoin, ready)
   return m[2] == pm and m[3] == fx and m[4] == fy and m[5] == L and m[6] == n and m[7] == onTaxi and m[8] == aboard and m[9] == bind
-    and m[10] == last and m[11] == bm and m[12] == rejoin
+    and m[10] == last and m[11] == bm and m[12] == rejoin and m[13] == ready
 end
 function Engine.TravelFor(s)
   if not s then return nil end
@@ -127,10 +161,11 @@ function Engine.TravelFor(s)
   local bind, last = okB and b, Engine.lastTripStep == s
   local bm = (ns.char and ns.char.boundAt and ns.char.boundAt.m) or "-"
   local rejoin = ns.Next and ns.Next.rejoin and ns.Next.rejoin.trip ~= nil
+  local ready = (ns.HearthCooldown and ns.HearthCooldown()) == 0 -- (the stone ready or not: the seconds left are worked out, no game call)
   local m = tripMemo[s]
-  if m and tripSame(m, pm, fx, fy, L, n, onTaxi, aboard, bind, last, bm, rejoin) then return m[1] end
+  if m and tripSame(m, pm, fx, fy, L, n, onTaxi, aboard, bind, last, bm, rejoin, ready) then return m[1] end
   local v = Engine.TravelForUncached(s)
-  tripMemo[s] = { v, pm, fx, fy, L, n, onTaxi, aboard, bind, last, bm, rejoin }
+  tripMemo[s] = { v, pm, fx, fy, L, n, onTaxi, aboard, bind, last, bm, rejoin, ready }
   -- (a fresh answer: the arrow follows when its first leg is not the one it points along - UI/Arrow.lua)
   if ns.Arrow and ns.Arrow.TripChanged then ns.Arrow.TripChanged(s, v) end
   return v
@@ -188,9 +223,10 @@ function Engine.TravelForUncached(s)
       if a1 and b1 then
         local legs
         local shortcut = ai == bi and pm == tm
-        if not shortcut then legs = ns.Travel.Plan({ m = pm, x = px, y = py }, { m = tm, x = tx, y = ty, name = tname, stop = tstop })
+        local hearthOk = Engine.HearthOk(s, pm, px, py)
+        if not shortcut then legs = ns.Travel.Plan({ m = pm, x = px, y = py }, { m = tm, x = tx, y = ty, name = tname, stop = tstop }, not hearthOk and NO_HEARTH or nil)
         elseif s.k ~= "fly" and ns.Travel.Shortcut then
-          legs = ns.Travel.Shortcut({ m = pm, x = px, y = py }, { m = tm, x = tx, y = ty, name = s.npc or tname })
+          legs = ns.Travel.Shortcut({ m = pm, x = px, y = py }, { m = tm, x = tx, y = ty, name = s.npc or tname }, hearthOk and HEARTH_OK or nil)
           -- (not out of the zone while its quests come before the plan's trip - Next.rejoin: they only come first
           -- while you are in it, so leaving would drop them)
           if legs and ns.Next and ns.Next.rejoin and ns.Next.rejoin.trip then

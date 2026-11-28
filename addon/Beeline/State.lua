@@ -346,16 +346,42 @@ function State.Snapshot(reason)
   }
 end
 
--- seconds left on the hearthstone (6948); nil if the game won't say (secret values make the maths error)
-function ns.HearthCooldown()
+-- The hearthstone's cooldown (6948), read from the game on its events only (BAG_UPDATE_COOLDOWN,
+-- SPELL_UPDATE_COOLDOWN, PLAYER_ENTERING_WORLD - never per frame): the start and length read then, the seconds left
+-- worked out from them (no event says when it ends). The length is Forever's own - read, never assumed: the last
+-- one seen is kept per character (ns.char.hearthDur; ns.HearthDuration, an hour until one is seen).
+-- hearthRead: { start, dur }, false when the game won't say (secret values make the maths error), nil before a read
+local hearthRead
+State.hearthGen = 0 -- (moves on each read that changed the cooldown)
+function State.ReadHearth()
   local get = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
-  if not get then return nil end
-  local ok, left = pcall(function()
-    local start, dur = get(6948)
-    if not start or start == 0 or not dur or dur == 0 then return 0 end
-    return math.max(0, math.floor(start + dur - GetTime()))
-  end)
-  return ok and left or nil
+  local was = hearthRead
+  if not get then hearthRead = false
+  else
+    local ok, start, dur = pcall(function()
+      local s, d = get(6948)
+      if not s or s == 0 or not d or d == 0 then return 0, 0 end
+      return s + 0, d + 0
+    end)
+    if ok then hearthRead = { start, dur } else hearthRead = false end
+    -- (a short one is the global cooldown, not the stone's)
+    if ok and dur > 60 and ns.char then ns.char.hearthDur = math.floor(dur + 0.5) end
+  end
+  if not (was and hearthRead and was[1] == hearthRead[1] and was[2] == hearthRead[2]) then State.hearthGen = State.hearthGen + 1 end
+end
+-- seconds left on the hearthstone; nil if the game won't say
+function ns.HearthCooldown()
+  if hearthRead == nil then State.ReadHearth() end
+  local r = hearthRead
+  if not r then return nil end
+  if r[1] == 0 or r[2] == 0 then return 0 end
+  local now = GetTime and GetTime() or 0
+  return math.max(0, math.floor(r[1] + r[2] - now))
+end
+-- how long the stone's cooldown is on Forever, as last seen (seconds; an hour until it was seen)
+function ns.HearthDuration() return (ns.char and tonumber(ns.char.hearthDur)) or 3600 end
+for _, ev in ipairs({ "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "PLAYER_ENTERING_WORLD" }) do
+  ns.On(ev, function() pcall(State.ReadHearth) end)
 end
 
 -- FR_STATE (the full look) and FR_PROGRESS (a count moved): while a route change's passes run over frames, the

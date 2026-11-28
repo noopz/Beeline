@@ -264,7 +264,7 @@ function BUILD.map(p)
   toggle(p, "Route pins", "pins")
   slider(p, "Steps pinned", "pinCount", 1, 8, 1, "%d", 4, "pins", "pins map minimap")
   toggle(p, "Walking path", "pathLine")
-  Options.meshToggle = toggle(p, "Detailed map line", "meshLine", Options.MESH_TIP)
+  Options.meshToggle = toggle(p, "Map Navigation Breadcrumbs", "meshLine", Options.MESH_TIP)
   toggle(p, "Minimap marker", "miniPin", "Off: only the game's marker, with its above/below arrow.")
   slider(p, "Minimap marker size", "miniPinScale", 0.5, 1.5, 0.05, nil, 0.5, "miniPin", "minimap marker pin size smaller bigger hide")
 end

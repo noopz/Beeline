@@ -608,10 +608,11 @@ function Engine.ChooseStart(level)
   if not (at and at > 1 and m and x and ns.Travel and ns.Travel.Plan) then return nil, {} end
   local L = UnitLevel("player") or 1
   local function trip(a, b)
-    local ok, _, secs = ns.Call(ns.Travel.Plan, { m = a.m, x = a.x, y = a.y }, { m = b.m, x = b.x, y = b.y, name = b.zone })
+    -- (your hearthstone only from where you stand: one trip's)
+    local ok, _, secs = ns.Call(ns.Travel.Plan, { m = a.m, x = a.x, y = a.y }, { m = b.m, x = b.x, y = b.y, name = b.zone }, not a.me and { hearth = false } or nil)
     return ok and tonumber(secs) or nil
   end
-  local me = { m = m, x = x, y = y }
+  local me = { m = m, x = x, y = y, me = true }
   local priced = {}
   -- what the plan's stretches in the zone you stand in hold for you, from step 'from' on: the plan comes back to a zone
   -- after a trip (training, a hand-in in town), and one stretch alone undersold staying. Only stretches up to JOIN_GAP
@@ -1200,6 +1201,57 @@ function Engine.LaterReset(id)
   local all = ns.char and ns.char.tripLater
   if all and id and all[id] then all[id] = nil; laterGen = laterGen + 1; Engine.StateChanged() end
 end
+-- the visit a trip at step i goes to: its steps up to the next trip (at most Engine.VISIT_MAX on). What you can do
+-- there is what statusRaw says of each step, plus what doing them there opens: a pick-up there opens its quest's
+-- objectives and hand-in (blocked now: the quest isn't in your log), and a hand-in there the pick-ups waiting on it
+-- (Engine.WaitsForHandIn). Not doable there: a step done or passed, an objective or hand-in of a quest you don't hold
+-- and can't pick up there, a pick-up waiting on a hand-in you can't make there, one put off for a dungeon ("later").
+-- A pick-up or a red step that waits for your level is not doable now, but it is the trip's: it opens as you level.
+-- A step of no quest (a flight path, a bind, a grind) not done is doable, as it always was.
+-- want(j, t): only a doable step it accepts is returned as the target (Engine.Trips: placed in the trip's zone).
+-- -> target (the first doable step: what the trip's last leg walks to; with no want, the first doable step), worth
+--    (some step there is doable), waits (some step there waits for your level: told only when none is doable), any
+--    (the visit has steps)
+-- (3.4.1: a gnome warlock 56 joined mid-plan was sent by boat and flight to Winterspring, where every step was done or
+-- blocked behind Felnok Steelspring, a quest from Burning Steppes they never took - then on to Azshara on landing)
+Engine.VISIT_MAX = 40
+function Engine.VisitFirst(i, want)
+  local list = steps()
+  local tk = ns.Next and ns.Next.taken
+  local target, worth, waits, any
+  local opened, handed -- (quests taken / handed in at this visit: made only when a step there opens one)
+  for j = i + 1, math.min(#list, i + Engine.VISIT_MAX) do
+    local t = list[j]
+    if isTrip(t) then break end
+    any = true
+    local st = Engine.Status(j)
+    -- (passed as the plan sees it while the live solve took it up from behind you: as the "went ahead" rule below)
+    if st ~= "done" and not (tk ~= nil and t.q ~= nil and t.q > 0 and Engine.BehindYou(t, true)) then
+      local q = t.q and t.q > 0 and t.q or nil
+      local can = false
+      if not q or st == "todo" or st == "notready" or st == "full" then can = true
+      elseif st == "blocked" then can = opened ~= nil and opened[q] == true
+      elseif st == "wait" then
+        if t.k == "accept" and Engine.WaitsForHandIn(t) then
+          local pre = ns.QUEST_PRE and ns.QUEST_PRE[q]
+          if pre and handed then
+            for _, p in ipairs(pre.g or {}) do if handed[p] then can = true; break end end
+            if not can then for _, p in ipairs(pre.s or {}) do if handed[p] then can = true; break end end end
+          end
+        else waits = true end
+      elseif st ~= "later" then can = true end -- (any other status, as before: the trip is kept)
+      if can then
+        worth = true
+        if q and t.k == "accept" then opened = opened or {}; opened[q] = true end
+        if q and t.k == "turnin" then handed = handed or {}; handed[q] = true end
+        if not target and (not want or want(j, t)) then target = j end
+        -- (worth it, and the target found: the rest is not asked - waits only counts for a visit with nothing doable)
+        if not want or target then break end
+      end
+    end
+  end
+  return target, worth, waits, any
+end
 local PVP = ns.PVP_QUESTS -- (PvpQuests.lua loads before this file: one table, read per step)
 -- steps whose status was worked out, ever (the perf battery counts them per moment, tests/_perf.lua "status")
 Engine.statusN = 0
@@ -1379,17 +1431,12 @@ local function statusRaw(i)
     end
     if seen >= 2 and done == seen then return "done" end
   end
-  -- a flight (or hearth) to nothing: every step from it to the next travel is already done (else a stray safety-net
-  -- pick-up between two trips made a pointless there-and-back)
+  -- a flight (or hearth) to nothing: nothing from it to the next travel is doable there (Engine.VisitFirst) - all done
+  -- (else a stray safety-net pick-up between two trips made a pointless there-and-back), or blocked by quests you
+  -- don't hold and can't get there. One that waits for your level keeps it
   if isTrip(s) and not (ns.ChoiceFor and ns.ChoiceFor(i)) then
-    local list, any = steps(), false
-    for j = i + 1, math.min(#list, i + 40) do
-      local t = list[j]
-      if isTrip(t) then break end
-      any = true
-      if not passed(j, t) then any = nil; break end
-    end
-    if any then return "done" end
+    local _, worth, waits, any = Engine.VisitFirst(i)
+    if any and not worth and not waits then return "done" end
   end
   return "todo"
 end
@@ -1742,6 +1789,47 @@ function Engine.SetFinishing(on)
   Engine.StateChanged()
   Engine.Refresh()
 end
+-- A quest in your log with no progress (no objective begun, not ready) is worth what the plan's own order or the
+-- nearby extras give it - never a trip out of your zone by itself. Its step at a visit of the plan you are past (the
+-- part your place in the plan passes, or later visits' quests already handed in) is not the plan's
+-- step: passed over like the floor's (Engine.BelowFloor offers it as an extra when it is close by and worth it). Picked
+-- up by accident in Searing Gorge, it sent the card back there from the Hinterlands. With progress, or ready, it is
+-- the plan's as before (a hand-in on the way still happens); one the plan does at a later visit waits for that visit.
+function Engine.NoProgress(q)
+  local Q = q and State.Quest(q)
+  if not (Q and Q.on) or Q.complete or Q.noObjectives then return false end
+  local objs = Q.objectives
+  if not objs or #objs == 0 then return false end
+  for n = 1, #objs do local o = objs[n]; if o.finished or (tonumber(o.have) or 0) > 0 then return false end end
+  return true
+end
+Engine.STRAY_SCAN = 250 -- steps after it looked through for later visits' hand-ins
+Engine.STRAY_DONE = 2   -- ...this many of them handed in: you are past its visit (one could be an early hand-in)
+function Engine.StrayInLog(list, i, passed)
+  local s = list[i]
+  if not (s and s.q and s.q > 0 and (s.k == "obj" or s.k == "turnin") and not s.added and not s.inserted and s.m) then return false end
+  if not Engine.NoProgress(s.q) then return false end
+  return Engine.PastVisit(list, i, passed)
+end
+-- is step i at a visit of the plan you are past? (passed: the part your join passes; else later visits' hand-ins)
+function Engine.PastVisit(list, i, passed)
+  local s = list[i]
+  if not s then return false end
+  if passed == nil and not Engine.noPlace and ns.planKey and ns.planKey.starter and not (BeelineData and BeelineData.zoneRoute) then
+    local c0, l0 = planIndex(); passed = (passedPart(c0, l0))
+  end
+  if passed and passed(i) then return true end
+  local trips, done = 0, 0
+  for j = i + 1, math.min(#list, i + Engine.STRAY_SCAN) do
+    local t = list[j]
+    if isTrip(t) then trips = trips + 1
+    elseif trips > 0 and t.k == "turnin" and t.q and t.q > 0 and t.q ~= s.q and State.IsCompleted(t.q) then
+      done = done + 1
+      if done >= Engine.STRAY_DONE then return true end
+    end
+  end
+  return false
+end
 -- (how many times the plan was worked out, and how many of those from its first step: ns.Mark keeps them for a slow moment)
 Engine.computeN, Engine.walkN = 0, 0
 function Engine.Compute()
@@ -1800,6 +1888,23 @@ function Engine.Compute()
   -- from the start for it)
   local taken = takenNow()
   local function extra(i) return isExtra(list, i, taken) end
+  -- (a no-progress quest's step at a visit you are past - Engine.StrayInLog: passed over, never found)
+  local strayOn = not finishing and not (BeelineData and (BeelineData.dungeon or BeelineData.special))
+  -- (the part of the plan your place passes: before your join, not the stretch or zone you joined in - not the steps
+  -- far below your level, which you may still be doing)
+  local strayPassed
+  if strayOn and not Engine.noPlace and ns.planKey and ns.planKey.starter and not (BeelineData and BeelineData.zoneRoute) then
+    local c0, l0 = planIndex(); strayPassed = (passedPart(c0, l0))
+  end
+  -- (and one you said "not now" to on the card, no progress on it since: Next.CanDismiss lets the plan's own step of
+  -- such a quest be put off - the card moves on)
+  local offQ = strayOn and ns.Next and ns.Next.QuestOff
+  local function stray(i)
+    if not strayOn then return false end
+    if Engine.StrayInLog(list, i, strayPassed or false) then return true end
+    local q = offQ and list[i].q
+    return q ~= nil and q > 0 and offQ(q) and Engine.NoProgress(q) or false
+  end
   if use and taken ~= nil then
     local ti = planIndex().idx[taken]
     if ti and ti < start then start = ti end
@@ -1860,6 +1965,7 @@ function Engine.Compute()
     if st == "extra" then sawExtra = true
     elseif st ~= "done" then
       if waits(st) then passedOver(i, st)
+      elseif stray(i) then -- (a no-progress quest's step at a visit you are past: Engine.StrayInLog)
       elseif leftForTrip(i) then -- (left for its trip: see above)
       else found = i; break end
     elseif runLen == i - 1 then runLen = i end
@@ -1876,7 +1982,7 @@ function Engine.Compute()
     for i = found + 1, #list do
       local st = look(i)
       if st ~= "done" and not extra(i) then
-        if st == "todo" and below(i) then -- (passed below the floor)
+        if (st == "todo" and below(i)) or stray(i) then -- (passed below the floor, or a no-progress step: Engine.StrayInLog)
         elseif st == "wait" or st == "full" or st == "blocked" or st == "later" then passedOver(i, st)
         -- (nor a flight path added close to a trip whose steps all wait: left for its trip here too. Above the floor it
         -- became the card from another continent - Bluebell in Mount Hyjal, for a hunter 53 in the Western Plaguelands
@@ -2641,7 +2747,8 @@ local function travelDoneLater() C_Timer.After(4, travelDone) end -- (PLAYER_ENT
 ns.On("HEARTHSTONE_BOUND", function()
   -- remember where you bound (the map you were on and the name the game gives it); every hearth step on that map
   -- counts as done while you stay bound there
-  local m = ns.State.Position()
+  local m, bx, by = ns.State.Position()
+  local m0 = m
   -- (bound at one of the plan's bind stops - its innkeeper within 100 yd: that stop's own map, so the bind step and
   -- every hearth to it match whatever map id the game hands out indoors)
   local HBDx = LibStub("HereBeDragons-2.0")
@@ -2654,7 +2761,9 @@ ns.On("HEARTHSTONE_BOUND", function()
       end
     end
   end
-  ns.char.boundAt = { m = m, name = GetBindLocation and GetBindLocation() or nil }
+  -- (x, y: where you stood, on the map you stood on - the innkeeper nearest it is where the stone takes you, in a zone
+  -- with two inns: Travel.HearthInn)
+  ns.char.boundAt = { m = m, name = GetBindLocation and GetBindLocation() or nil, x = (m == m0) and bx or nil, y = (m == m0) and by or nil }
   C_Timer.After(0.5, function() ns.char.boundAt.name = GetBindLocation and GetBindLocation() or ns.char.boundAt.name; Engine.Refresh() end)
   Engine.Refresh()
 end)
@@ -2667,9 +2776,9 @@ local function learnBind()
   if at and at.name == b and at.m then return end
   local okS, sub = pcall(GetSubZoneText); local okZ, zone = pcall(GetRealZoneText)
   if not ((okS and sub == b) or (okZ and zone == b)) then return end
-  local m = ns.State.Position()
+  local m, x, y = ns.State.Position()
   if not m then return end
-  ns.char.boundAt = { m = m, name = b }
+  ns.char.boundAt = { m = m, name = b, x = x, y = y }
   if ns.Why then ns.Why("hearth", "your hearthstone is set here (" .. b .. "): noted") end
 end
 Engine.LearnBind = learnBind

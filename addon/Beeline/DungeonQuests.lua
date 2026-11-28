@@ -163,7 +163,7 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [109] = { -- The Temple of Atal'Hakkar
-    ids = "1445 1446 1475 3373 3446 3447 3528 4143 4146 8232 8236 8253 8257 8413 8418 8422 8425 8733 9053",
+    ids = "1445 1446 1475 3373 3446 3447 3528 4143 4146 8232 8236 8253 8257 8413 8418 8422 8425 8733 9053 96088",
     open = {
       { 1445, "The Temple of Atal'Hakkar", 38, "H", nil, "Fel'zerul, Swamp of Sorrows", any = { 1444 } },
       { 1446, "Jammal'an the Prophet", 38, nil, nil, "Atal'ai Exile, The Hinterlands" },
@@ -183,6 +183,7 @@ ns.DUNGEON_QUESTS = {
       { 8422, "Trolls of a Feather", 50, nil, 256, "Impsy, Felwood", any = { 8421 } },
       { 8425, "Voodoo Feathers", 50, nil, 1, "Fallen Hero of the Horde, Swamp of Sorrows", any = { 8424 } },
       { 9053, "A Better Ingredient", 50, nil, 1024, "Torwa Pathfinder, Un'Goro Crater", any = { 9051 } },
+      { 96088, "In Demand - Titan Relics", 60, nil, nil, "Pix Xizzix, Stranglethorn Vale" },
     },
   },
   [129] = { -- Razorfen Downs
@@ -224,7 +225,7 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [229] = { -- Blackrock Spire
-    ids = "4701 4724 4729 4734 4735 4742 4764 4768 4788 4862 4866 4867 4903 4974 4981 4982 4983 5001 5002 5047 5081 5102 5124 5127 5160 5166 5167 5306 6502 6569 6602 6821 7761 8907 8911 8912 8915 8919 8920 8931 8934 8935 8938 8940 8941 8942 8951 8957 8966 8989 8994 8995 9016 84149 84153 84154 84157 84161 84162 84164 84167 84168 84172 84174 84175 84176 84179 84187 84192 96075 97448",
+    ids = "4701 4724 4729 4734 4735 4742 4764 4768 4788 4862 4866 4867 4903 4974 4981 4982 4983 5001 5002 5047 5081 5102 5124 5127 5160 5166 5167 5306 6502 6569 6602 6821 7761 8907 8911 8912 8915 8919 8920 8931 8934 8935 8938 8940 8941 8942 8951 8957 8966 8989 8994 8995 9016 84149 84153 84154 84157 84161 84162 84164 84167 84168 84172 84174 84175 84176 84179 84187 84192 96075 97448 97449",
     open = {
       { 4701, "Put Her Down", 55, "A", nil, "Helendis Riverhorn, Burning Steppes" },
       { 4724, "The Pack Mistress", 55, "H", nil, "Galamav the Marksman, Badlands" },
@@ -293,6 +294,7 @@ ns.DUNGEON_QUESTS = {
       { 84187, "Anthion's Parting Words", 58, "H", nil, "Anthion Harmon, Eastern Plaguelands" },
       { 84192, "Anthion's Parting Words", 58, "H", nil, "Anthion Harmon, Eastern Plaguelands" },
       { 96075, "In Demand - Blackrock Legal Records", 60, nil, nil, "Pix Xizzix, Stranglethorn Vale" },
+      { 97448, "Just Compensation", 58, "A", nil, "Deliana, Dun Morogh" },
     },
   },
   [230] = { -- Blackrock Depths
@@ -339,7 +341,7 @@ ns.DUNGEON_QUESTS = {
     ids = "7509 7635",
   },
   [289] = { -- Scholomance
-    ids = "4771 5341 5343 5382 5384 5466 5515 5529 7629 7668 8258 8829 8932 8936 8939 8943 8956 8959 8969 8992 8999 9000 9001 9002 9003 9004 9005 9006 9007 9008 9009 9010 9011 9012 9013 9014 9020 9022 84165 84169 84173 84177 84184 84186 84191 84194 84195 84196 84198 84200 84202 84203 84208 84210 97169",
+    ids = "4771 5341 5343 5382 5384 5466 5515 5529 7629 7668 8258 8829 8932 8936 8939 8943 8956 8959 8969 8992 8999 9000 9001 9002 9003 9004 9005 9006 9007 9008 9009 9010 9011 9012 9013 9014 9020 9022 84165 84169 84173 84177 84184 84186 84191 84194 84195 84196 84198 84200 84202 84203 84204 84208 84210 97169",
     open = {
       { 4771, "Dawn's Gambit", 57, nil, nil, "Betina Bigglezink, Eastern Plaguelands", any = { 5531 } },
       { 5341, "Barov Family Fortune", 52, "H", nil, "Alexi Barov, Tirisfal Glades" },
@@ -393,7 +395,7 @@ ns.DUNGEON_QUESTS = {
       { 84203, "Saving the Best for Last", 58, "H", nil, "Mokvar, Orgrimmar" },
       { 84208, "Saving the Best for Last", 58, "H", nil, "Mokvar, Orgrimmar" },
       { 84210, "Saving the Best for Last", 58, "H", nil, "Mokvar, Orgrimmar" },
-      { 97169, "The Darkreaver Menace", 1, "A", nil, "Eldrun Stormbreaker, Ironforge" },
+      { 97169, "The Darkreaver Menace", 58, "A", 64, "Eldrun Stormbreaker, Ironforge" },
     },
   },
   [309] = { -- Zul'Gurub
@@ -444,7 +446,7 @@ ns.DUNGEON_QUESTS = {
       { 84189, "Anthion's Parting Words", 58, "H", nil, "Anthion Harmon, Eastern Plaguelands" },
       { 84190, "Anthion's Parting Words", 58, "H", nil, "Anthion Harmon, Eastern Plaguelands" },
       { 84193, "Anthion's Parting Words", 58, "H", nil, "Anthion Harmon, Eastern Plaguelands" },
-      { 84330, "A Wee Bit O' Necromancy", 54, "A", 2, "Orthas, Eastern Plaguelands" },
+      { 84330, "A Wee Bit O' Necromancy", 54, nil, 2, "Orthas, Eastern Plaguelands" },
       { 97179, "Collection of Goods", 60, "H", 2, "Ott, Hillsbrad Foothills" },
       { 97412, "Just Compensation", 58, "H", nil, "Mokvar, Orgrimmar" },
     },
@@ -562,31 +564,40 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [2970] = { -- The Drowned City
-    ids = "95789 95791 97130",
+    ids = "95775 95776 95787 95788 95789 95791 96774 97130",
     open = {
+      { 95775, "The Drowned City", 30, "H", nil, "Kin'weelay, Stranglethorn Vale", any = { 95770 } },
+      { 95776, "The Only Good Brinescale...", 30, "H", nil, "Commander Aggro'gosh, Stranglethorn Vale", all = { 95770, 95773 } },
+      { 95787, "Take Two With Water", 30, "A", nil, "Loremaster Dibbs, Hillsbrad Foothills", any = { 95786 } },
+      { 95788, "Magics of the Drowned City", 30, "A", nil, "Loremaster Dibbs, Hillsbrad Foothills", any = { 95786 } },
       { 95789, "Shady Saltseers", 34, nil, nil, "Krazek, Stranglethorn Vale" },
       { 95791, "The Saltseer Captain", 34, nil, nil, "Krazek, Stranglethorn Vale" },
+      { 96774, "Ancient Gurubashi Idol", 30, "H", nil, "Mazu'kon, Mulgore" },
       { 97130, "Ancient Gurubashi Secrets", 34, "A", nil, "Archmage Timear, Alterac Mountains" },
     },
   },
   [2974] = { -- Blackmaw Hold
-    ids = "92066 92343 92344 97173 97198 99187",
+    ids = "92065 92066 92069 92070 92343 92344 96246 97173 97198 97327 99187",
     open = {
-      { 92066, "The Twin Bears", 47, nil, nil, "Lorekeeper Nok, Azshara" },
+      { 92069, "Claws That Rend, Tusks that Gore", 45, nil, nil, "Ogtinc, Azshara" },
       { 92343, "Get to the Roots of It", 45, "H", nil, "Nara Wildmane, Thunder Bluff", any = { 92345, 92346 } },
       { 92344, "Get to the Roots of It", 45, "A", nil, "Mathrengyl Bearwalker, Darnassus", any = { 92345, 92346 } },
+      { 96246, "Blackmaw Pouches", 55, nil, nil, "Ekkal, Azshara", any = { 97327 } },
       { 97173, "Blackmaw Magic", 52, "A", nil, "Archmage Timear, Alterac Mountains" },
       { 97198, "Blackmaw Magic", 52, "H", nil, "Muln Earthfury, Mulgore" },
+      { 97327, "Blackmaw Pouches", 55, nil, nil, "Ekkal, Azshara" },
       { 99187, "The Reliquary of Tyr", 50, "H", 2, "Knight of Mourning, Tirisfal Glades" },
     },
   },
   [2994] = { -- Alcaz Prison
-    ids = "95262 95309 95454 96332 96334 96335 96369 96381 96772",
+    ids = "95262 95309 95454 96332 96334 96335 96369 96376 96377 96381 96772",
     open = {
       { 95262, "The Secret Prison", 48, "A", nil, "Sully McCleary, Dustwallow Marsh", any = { 95198 } },
       { 95309, "No Orc Left Behind", 48, "H", nil, "Sergeant Ulka, Dustwallow Marsh", any = { 95285 } },
       { 96332, "A Little Payback", 48, "H", nil, "Sergeant Ulka, Dustwallow Marsh", any = { 95285 } },
       { 96334, "Blood Red Bandanas", 48, "H", nil, "Sergeant Ulka, Dustwallow Marsh", any = { 95285 } },
+      { 96376, "State Secrets", 48, "H", nil, "Nazgrel, Orgrimmar" },
+      { 96377, "State Secrets", 48, "A", nil, "Renzik \"The Shiv\", Stormwind City" },
       { 96381, "A Bit of Wet Work", 48, "A", nil, "Sully McCleary, Dustwallow Marsh", any = { 95198 } },
       { 96772, "The Dragon's Journal", 46, "A", nil, "Archmage Lan'dalock, Alterac Mountains" },
     },
@@ -622,13 +633,15 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [3039] = { -- Krol'dok Stronghold
-    ids = "94968 94969 94972 94973 94975 94980 94982 94983 94984 96771",
+    ids = "94968 94969 94972 94973 94974 94975 94980 94981 94982 94983 94984 96771",
     open = {
       { 94968, "Eye of Mugg", 40, "H", nil, "Krom'rosh, Riverglades", any = { 95278 } },
       { 94972, "Tome of Twilight", 39, "H", nil, "Tran'gul, Riverglades", any = { 95278 } },
       { 94973, "Krol'dok Moulding", 38, "H", nil, "a drop inside", true },
+      { 94974, "Key Ingredients", 38, "H", nil, "Kreza Darkthorn, Riverglades", any = { 94973 } },
       { 94975, "A Token of Vengeance", 38, "H", nil, "Da'grosh, Riverglades", any = { 94768 } },
       { 94980, "Krol'dok Moulding", 38, "A", nil, "a drop inside", true },
+      { 94981, "Key Ingredients", 38, "A", nil, "Alphonse Dumas, Riverglades", any = { 94980 } },
       { 94982, "Eye of Mugg", 40, "A", nil, "Demar Brant, Riverglades" },
       { 94983, "Twilight Mementos", 38, "A", nil, "Sergeant Riftan, Riverglades", any = { 94890 } },
       { 94984, "Tome of Twilight", 39, "A", nil, "Ashe Amberhall, Riverglades", any = { 94907 } },

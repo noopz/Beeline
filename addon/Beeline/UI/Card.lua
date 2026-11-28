@@ -75,7 +75,7 @@ local function build()
   for _, b in ipairs({ cur.nope, cur.notOffered }) do b.icon:SetSize(Card.TOOL * 0.75, Card.TOOL * 0.75) end
   -- "not now": a stop the route took in from where you are (a hand-in while you're here) leaves the card until you move
   -- on; the plan's own next step comes back
-  cur.notNow = Style.Button(cur, "not now", 60, 14, function() if ns.Next and ns.Next.Dismiss then ns.Next.Dismiss(ns.Engine.Shown and ns.Engine.Shown()) end end, "Skip this stop for now: the route goes back to its planned next step. It's offered again once you've moved on, or in 15 minutes.", C.dim, 10)
+  cur.notNow = Style.Button(cur, "not now", 60, 14, function() if ns.Next and ns.Next.Dismiss then ns.Next.Dismiss(ns.Engine.Shown and ns.Engine.Shown()) end end, "Skip this quest for now: the route goes back to its planned next step. It stays off for 15 minutes, until you leave the zone, level up or make progress on it.", C.dim, 10)
   -- "Later": on a dungeon or side trip, a pick-up you can take now put off with its follow-ups until your next level or
   -- your next start of the trip (Engine.Later; not a skip - Undo brings it back). A worded button in the tool row, left
   -- of the quest icons; its tooltip names the trip
@@ -466,7 +466,8 @@ function Card.Fill()
   cur.detail:SetText(table.concat(bits, "  ·  "))
   cur.map:SetShown((s.m and s.x and not s.unknown) or s.k == "fly" or false)
   cur.nope:SetShown((s.q and s.q > 0 and not ns.Engine.view) and true or false)
-  cur.notNow:SetShown((not ns.Engine.view and ns.Engine.planned and i ~= ns.Engine.planned and ns.Next and ns.Next.CanDismiss and ns.Next.CanDismiss(i)) and true or false)
+  -- (the plan's own step only for a no-progress quest from a visit you are past: Next.CanDismiss)
+  cur.notNow:SetShown((not ns.Engine.view and ns.Engine.planned and ns.Next and ns.Next.CanDismiss and ns.Next.CanDismiss(i)) and true or false)
   cur.notOffered:SetShown((s.k == "accept" and s.q and s.q > 0 and not ns.Engine.view and not ns.State.OnQuest(s.q)) and true or false)
   cur.later:SetShown((s.k == "accept" and not ns.Engine.view and ns.Engine.CanLater and ns.Engine.CanLater(i)) and true or false)
   if s.k == "obj" and s.unknown then

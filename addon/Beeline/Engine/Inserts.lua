@@ -63,13 +63,14 @@ local function footTail()
   local okB, bind = pcall(GetBindLocation)
   return n .. ":" .. (UnitLevel("player") or 0) .. ":" .. tostring(okB and bind)
 end
+local NO_HEARTH = { hearth = false } -- (between two stops: your hearthstone is no way "on foot")
 local function footBy(tail, am, ax, ay, bm, bx, by)
   local k = am .. ":" .. math.floor(ax * 400) .. ":" .. math.floor(ay * 400) .. ":" .. bm .. ":" .. math.floor(bx * 400) .. ":" .. math.floor(by * 400) .. ":" .. tail
   local v = groundMemo[k]
   if v == nil then
     -- (ns.Call, not pcall: inside a route job the search may pause, and a pause inside a pcall is an error the pcall
     -- swallows - a wrong "not on foot" was remembered)
-    local ok, legs = ns.Call(ns.Travel.Plan, { m = am, x = ax, y = ay }, { m = bm, x = bx, y = by })
+    local ok, legs = ns.Call(ns.Travel.Plan, { m = am, x = ax, y = ay }, { m = bm, x = bx, y = by }, NO_HEARTH)
     v = ok and type(legs) == "table" and legs[1] ~= nil or false
     if v then for _, l in ipairs(legs) do if l.how ~= "ride" then v = false; break end end end
     groundMemo[k] = v

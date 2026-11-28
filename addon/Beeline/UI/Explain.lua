@@ -328,6 +328,13 @@ function Explain.Lines(i)
   end
   -- 1b. your plan's own step that looks odd (its g): what it connects to later
   if not why then why, fact = Explain.GroundLong(i) end
+  -- 1c. the trip starts with your hearthstone (Travel.HearthValue: it saves more than its cooldown is worth)
+  local l1 = legs and legs[1]
+  if not why and l1 and l1.how == "hearth" then
+    why = "Your hearthstone is ready and your inn is on the way: " .. (l1.gain or "quicker than without it") .. "."
+    local dur = ns.HearthDuration and ns.HearthDuration()
+    fact = dur and ("It is ready again in about " .. math.floor(dur / 60 + 0.5) .. " min.") or nil
+  end
   -- 2. a trip out of the zone you picked that the planner kept because it pays: reassurance and the reason first
   local d = not why and leaves(i) and detourOf(i)
   if d then why, fact = Explain.Detour(d) end

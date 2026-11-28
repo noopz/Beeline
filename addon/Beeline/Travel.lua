@@ -65,7 +65,7 @@ do local A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 local function walkEx(m, x, y, id)
   local X = Travel.NET and Travel.NET.walkEx
   if not (X and x and y) then return 0 end
-  if exNet ~= Travel.NET then exNet, exMaps = Travel.NET, {} end
+  if exNet ~= X then exNet, exMaps = X, {} end -- (the fields themselves: a test swaps them on the same network)
   local byId = exMaps[m]
   if byId == nil then byId = (X.maps and X.maps[m]) and {} or false; exMaps[m] = byId end
   if not byId then return 0 end
@@ -88,6 +88,58 @@ local function walkEx(m, x, y, id)
 end
 -- yards to walk from p (on its own map) to key point n of that map: the straight line x OFFNET, plus the excess above
 local function joinYd(p, n) return d(p, n) * Travel.OFFNET + walkEx(p.m, p.x, p.y, n.id) end
+-- The walk between two spots of one map, in yards on foot (the straight line x OFFNET at the least). The key points'
+-- walks (NET.walkEx: from each key point of the map, its straight line x OFFNET plus the excess of your cell) bound it
+-- from below: b can't be nearer to you on foot than the difference of your two walks from any key point. Mount Hyjal's
+-- summit (Fayran Elthas, 68.7, 46.8) is 933 yd in a line from the Tainted Foothills and 4,370 by the road down: priced
+-- in a straight line, the card sent a player in the foothills up the mountain for its flight path first, past work a
+-- few yards away (3.4.0 report, human mage 56). A spot's walks from the map's key points are kept with its table (a
+-- step, a stop of the solve: the same table, the same walks, while its x and y stay).
+-- The fields are rough - a cell's least excess, in steps of UNIT, only from MIN_STEPS (192 yd) up - so two spots a cell
+-- apart can differ by a step's worth for nothing: only what is over Travel.WALK_SLACK counts.
+-- Travel.WalkYd(a, b): a, b = { m, x, y, w? } -> yards, or nil when they are not on one map in one world
+Travel.WALK_SLACK = 256
+local walkVec = setmetatable({}, { __mode = "k" })
+local keysOf, keysNet, keysEx, keysConv = {}, nil, nil, nil
+local function mapKeys(m)
+  local X = Travel.NET and Travel.NET.walkEx
+  if keysNet ~= Travel.NET or keysEx ~= X or keysConv ~= HBD.GetWorldCoordinatesFromZone then keysOf, keysNet, keysEx, keysConv = {}, Travel.NET, X, HBD.GetWorldCoordinatesFromZone end
+  local K = keysOf[m]
+  if K then return K end
+  K = {}
+  local fields = X and X.maps and X.maps[m]
+  -- (only the key points whose walks go far round somewhere on the map: from the others the line is the walk)
+  if fields then
+    for _, n in ipairs((Travel.NET and Travel.NET.nodes) or {}) do
+      local x, y
+      if n.m == m then x, y = n.x, n.y elseif n.m2 == m then x, y = n.x2, n.y2 end
+      if x and fields[n.id] then local w = world(m, x, y); if w then K[#K + 1] = { id = n.id, w = w } end end
+    end
+  end
+  keysOf[m] = K
+  return K
+end
+local function vecOf(p, pw, K)
+  local v = walkVec[p]
+  if v and v.K == K and v.x == p.x and v.y == p.y then return v end
+  v = { K = K, x = p.x, y = p.y }
+  local off = Travel.OFFNET
+  for i, k in ipairs(K) do v[i] = math.sqrt((pw[1] - k.w[1]) ^ 2 + (pw[2] - k.w[2]) ^ 2) * off + walkEx(p.m, p.x, p.y, k.id) end
+  walkVec[p] = v
+  return v
+end
+function Travel.WalkYd(a, b)
+  if not (a and b and a.m and a.m == b.m and a.x and a.y and b.x and b.y) then return nil end
+  local wa, wb = a.w or world(a.m, a.x, a.y), b.w or world(b.m, b.x, b.y)
+  if not (wa and wb and wa[3] == wb[3]) then return nil end
+  local yd = math.sqrt((wa[1] - wb[1]) ^ 2 + (wa[2] - wb[2]) ^ 2) * Travel.OFFNET
+  local K = mapKeys(a.m)
+  if #K == 0 then return yd end
+  local va, vb = vecOf(a, wa, K), vecOf(b, wb, K)
+  local slack = Travel.WALK_SLACK
+  for i = 1, #K do local e = va[i] - vb[i]; if e < 0 then e = -e end; e = e - slack; if e > yd then yd = e end end
+  return yd
+end
 -- the other faction's towns and camps (TravelData HOSTILE, from tools/hostile-towns.json): a ride through one costs
 -- HOSTILE_SEC more - guards, players, a detour. Possible (fine for PvP), just trouble.
 Travel.HOSTILE, Travel.HOSTILE_SEC = TD.HOSTILE or {}, TD.HOSTILE_SEC or 0
@@ -258,38 +310,95 @@ local function knowsFP(m, npc)
 end
 Travel.KnowsFlightPoint = knowsFP
 
--- the hearthstone: casting takes 10 s; the hour of cooldown it uses is worth about 3 minutes of travel
-Travel.HEARTH_CAST, Travel.HEARTH_VALUE = 10, 180
+-- The hearthstone: the cast (10 s) and the load screen after it, real time you play (not AFK: Travel.AFK_WEIGHT is for
+-- flights and boats). Its cooldown is the price: using it now may cost the plan's own hearth that comes before the
+-- stone is ready again, and a hearth is never worth it for less than HEARTH_MIN_SAVE (the times are estimates).
+-- Travel.HearthValue: that price in seconds, added to the hearth's seconds in a trip.
+Travel.HEARTH_CAST, Travel.HEARTH_LOAD = 10, 10
+Travel.HEARTH_MIN_SAVE = 60   -- a hearth must save at least this much
+Travel.HEARTH_PLAN_SAVES = 120 -- a hearth step of the plan whose note gives no figure: what it saves
+Travel.HEARTH_PLAN_SCAN = 600  -- the plan's steps looked through for its next hearth
+-- (kept per plan step, list and cooldown length: Travel.Plan asks on every trip)
+local valueMemo = {}
+function Travel.HearthValue()
+  local E = ns.Engine
+  local list = BeelineData and BeelineData.steps
+  local at = E and (E.planned or E.current)
+  local dur = (ns.HearthDuration and ns.HearthDuration()) or 3600
+  local M = valueMemo
+  if M.list == list and M.gen == (list and list._gen) and M.at == at and M.dur == dur and M.min == Travel.HEARTH_MIN_SAVE then return M.v end
+  local v = Travel.HEARTH_MIN_SAVE
+  if list and at and E.Status then
+    -- the plan's next hearth you can take, within the cooldown's length of the plan's time from here: a hearth now
+    -- costs what that one saves (it is passed when the stone isn't ready: Engine.HearthUsable)
+    local t = 0
+    for j = at, math.min(#list, at + Travel.HEARTH_PLAN_SCAN) do
+      local s = list[j]
+      if s.k == "hearth" and E.Status(j) ~= "done" then
+        local n = tonumber(tostring(s.note or ""):match("saves about (%d+) min"))
+        v = v + (n and n * 60 or Travel.HEARTH_PLAN_SAVES)
+        break
+      end
+      t = t + (tonumber(s.dt) or 0)
+      if t > dur then break end
+    end
+  end
+  valueMemo = { list = list, gen = list and list._gen, at = at, dur = dur, min = Travel.HEARTH_MIN_SAVE, v = v }
+  return v
+end
 -- where your hearthstone takes you, if it is in your bags and ready: the innkeeper of the map you bound on (or the map
--- named like your bind location). nil when unknown - never guess a hearth
+-- named like your bind location) - the one nearest where you stood to bind, in a zone with two. nil when unknown -
+-- never guess a hearth - and inside a dungeon or raid (you'd leave the run)
 -- (the innkeeper found for a bind is kept until the bind, boundAt, the vendor data or the map names change)
 local innMemo = {}
 local function findInn(bind, b)
-  local maps = {}
-  if b and b.m and b.name == bind then maps[#maps + 1] = b.m end
+  -- (a map of the bind's very name first - "Stormwind City" is that city, wherever the addon thought you stood when it
+  -- noted the bind - then the map you bound on, then a map named like it)
+  local maps, exact = {}, nil
+  for m in pairs(ns.VENDORS or {}) do if mapName(m) == bind then exact = m; maps[1] = m; break end end
+  if b and b.m and b.name == bind and b.m ~= exact then maps[#maps + 1] = b.m end
   for m in pairs(ns.VENDORS or {}) do
     local n = mapName(m)
-    if n == bind or bind:find(n, 1, true) or n:find(bind, 1, true) then maps[#maps + 1] = m end
+    if m ~= exact and (bind:find(n, 1, true) or n:find(bind, 1, true)) then maps[#maps + 1] = m end
   end
-  for _, m in ipairs(maps) do
+  for k, m in ipairs(maps) do
+    local best, bd
     for _, v in ipairs(ns.VENDORS[m] or {}) do
-      if v[4] == "Innkeeper" then return { m = m, x = v[1], y = v[2], name = v[3] } end
+      if v[4] == "Innkeeper" then
+        local dd = (b and b.m == m and b.name == bind and b.x and b.y) and ((v[1] - b.x) ^ 2 + (v[2] - b.y) ^ 2) or 0
+        if not bd or dd < bd then best, bd = v, dd end
+        if dd == 0 then break end
+      end
     end
+    if best then return { m = m, x = best[1], y = best[2], name = best[3] } end
   end
   return false
 end
+local function inInstance()
+  if not IsInInstance then return false end
+  local ok, inside, kind = pcall(IsInInstance)
+  return ok and inside and (kind == "party" or kind == "raid") or false
+end
+-- (the hearthstones in your bags: the game's GetItemCount, or C_Item's where the old one is gone - ns.GetItemCount)
+local function stoneCount()
+  local get = GetItemCount or ns.GetItemCount
+  if not get then return nil end
+  local ok, n = pcall(get, 6948)
+  return ok and n or nil
+end
 local function hearthInn()
   if not GetBindLocation then return nil end
-  local count = GetItemCount and GetItemCount(6948)
+  local count = stoneCount()
   if not (type(count) == "number" and count > 0) then return nil end
   if not (ns.HearthCooldown and ns.HearthCooldown() == 0) then return nil end
+  if inInstance() then return nil end
   local bind = GetBindLocation()
   if type(bind) ~= "string" or bind == "" then return nil end
   local b = ns.char and ns.char.boundAt
-  local bm, bn, M = b and b.m, b and b.name, innMemo
+  local bm, bn, bx, by, M = b and b.m, b and b.name, b and b.x, b and b.y, innMemo
   local fn = C_Map and C_Map.GetMapInfo
-  if not (M.bind == bind and M.bm == bm and M.bn == bn and M.vendors == ns.VENDORS and M.fn == fn) then
-    innMemo = { bind = bind, bm = bm, bn = bn, vendors = ns.VENDORS, fn = fn, inn = findInn(bind, b) }
+  if not (M.bind == bind and M.bm == bm and M.bn == bn and M.bx == bx and M.by == by and M.vendors == ns.VENDORS and M.fn == fn) then
+    innMemo = { bind = bind, bm = bm, bn = bn, bx = bx, by = by, vendors = ns.VENDORS, fn = fn, inn = findInn(bind, b) }
     M = innMemo
   end
   local inn = M.inn
@@ -622,15 +731,16 @@ local function planTrip(from, to, opts, G)
     local v = idx["dock-" .. sp.dock]
     if v and not ground and sp.class == myClass and myLevel >= (sp.level or 1) and forSide(sp.faction, side) and N[v].m ~= from.m then push(1, { v, sp.cast or 10, "spell" }); N[v].spellSay = sp.say end
   end
-  -- your hearthstone, when it is ready: from wherever you are to your inn. It costs an hour's cooldown, so it only
-  -- wins when it saves a few minutes (HEARTH_VALUE)
+  -- your hearthstone, when it is ready: from wherever you are to your inn - the cast, the load screen and its cooldown's
+  -- price (Travel.HearthValue), so it wins only when it saves at least that much
   local inn = not ground and not (opts and opts.hearth == false) and Travel.HearthInn()
   if inn then
     local w = world(inn.m, inn.x, inn.y)
     if w then
       N[#N + 1] = { id = "inn", kind = "inn", w = w, m = inn.m, x = inn.x, y = inn.y, name = inn.name, town = inn.bind }
       local h = #N
-      push(1, { h, Travel.HEARTH_CAST + Travel.HEARTH_VALUE, "hearth" }) -- one way: you can't hearth back
+      -- (its seconds count the cooldown's price too, as they always did: every caller prices a hearth trip with it)
+      push(1, { h, Travel.HEARTH_CAST + Travel.HEARTH_LOAD + Travel.HearthValue(), "hearth" }) -- one way: you can't hearth back
       for v = 3, #N - 1 do
         if v % 32 == 0 then ns.MaybeYield() end
         local n = N[v]
@@ -844,6 +954,15 @@ local function planTrip(from, to, opts, G)
   -- the trip's seconds, its seconds on a flight or boat, what it costs you in time spent playing, and the hostile
   -- towns' toll in those seconds (HOSTILE_SEC a town ridden through: a cost of choosing the route, not time - the pick
   -- audit's judge takes it out)
+  -- a hearth first: what it saves, for the card's "?" (the same trip without the stone: one more search, only then)
+  local l1 = legs[1]
+  if l1 and l1.how == "hearth" then
+    local real = secs[2] - Travel.HearthValue() -- (its seconds hold the cooldown's price: Travel.HearthValue)
+    local _, alt = Travel.Plan({ m = from.m, x = from.x, y = from.y, w = from.w }, { m = to.m, x = to.x, y = to.y, name = to.name, stop = to.stop, w = to.w }, { hearth = false })
+    local mins = alt and math.floor((alt - real) / 60 + 0.5)
+    l1.saves = alt and math.max(0, alt - real) or nil
+    l1.gain = (mins and mins >= 1) and ("about " .. mins .. " min quicker than without it") or "less time at the keys than without it"
+  end
   return legs, secs[2], afk[2], dist[2], toll[2]
 end
 
@@ -893,20 +1012,23 @@ function Travel.Plan(from, to, opts)
   if not ground and not noHearth then
     -- (the hearthstone's state, once a frame)
     if not frameInn then
-      local count = GetItemCount and GetItemCount(6948)
+      local count = stoneCount()
       local b = ns.char and ns.char.boundAt
-      frameInn = table.concat({ tostring(count), tostring(ns.HearthCooldown and ns.HearthCooldown()), tostring(GetBindLocation and GetBindLocation()), tostring(b and b.m), tostring(b and b.name) }, ",")
+      -- (ready or not, not the seconds left: those change every second)
+      local cd = ns.HearthCooldown and ns.HearthCooldown()
+      frameInn = table.concat({ tostring(count), tostring(cd == 0), tostring(inInstance()), tostring(GetBindLocation and GetBindLocation()), tostring(b and b.m), tostring(b and b.name), tostring(b and b.x), tostring(b and b.y) }, ",")
     end
     inn = frameInn
   end
   -- (the part of the key the same for every trip of the moment: made again only when one of its values changed)
   local P = planEnv
   local lv = UnitLevel and UnitLevel("player")
+  local cast, value = Travel.HEARTH_CAST + Travel.HEARTH_LOAD, inn ~= "-" and Travel.HearthValue() or 0
   if not (P[1] == ground and P[2] == noHearth and P[3] == G and P[4] == inn and P[5] == lv and P[6] == Travel.SPELLS and P[7] == ns.VENDORS
-    and P[8] == Travel.HEARTH_CAST and P[9] == Travel.HEARTH_VALUE and P[10] == Travel.AFK_WEIGHT and P[11] == Travel.OFFNET) then
-    P = { ground, noHearth, G, inn, lv, Travel.SPELLS, ns.VENDORS, Travel.HEARTH_CAST, Travel.HEARTH_VALUE, Travel.AFK_WEIGHT, Travel.OFFNET }
+    and P[8] == cast and P[9] == value and P[10] == Travel.AFK_WEIGHT and P[11] == Travel.OFFNET) then
+    P = { ground, noHearth, G, inn, lv, Travel.SPELLS, ns.VENDORS, cast, value, Travel.AFK_WEIGHT, Travel.OFFNET }
     P.key = table.concat({ tostring(ground), tostring(noHearth), tostring(G), inn, tostring(lv), tostring(Travel.SPELLS), tostring(ns.VENDORS),
-      tostring(Travel.HEARTH_CAST), tostring(Travel.HEARTH_VALUE), tostring(Travel.AFK_WEIGHT), tostring(Travel.OFFNET) }, "|")
+      tostring(cast), tostring(value), tostring(Travel.AFK_WEIGHT), tostring(Travel.OFFNET) }, "|")
     planEnv = P
   end
   local key = P.key .. "|" .. tostring(from.m) .. "|" .. tostring(from.x) .. "|" .. tostring(from.y) .. "|" .. tostring(to.m) .. "|" .. tostring(to.x)
@@ -924,7 +1046,9 @@ end
 
 -- A trip inside one zone is a walk - unless a flight you know lands so much nearer the spot that flying is clearly
 -- quicker. The trip planner decides against the same trip on foot, and the flight is offered only when it wins by a
--- margin (the times are estimates). No hearthstone: the plan has its own hearth steps.
+-- margin (the times are estimates). Your hearthstone too, when opts.hearth says the card may use it (Engine.HearthOk:
+-- not with the next steps around you) and your inn is in the zone near the spot: "Hearth to Gadgetzan" from the far
+-- side of Tanaris - it must save its price (Travel.HearthValue) and the walk's margin.
 -- -> legs, seconds, seconds on foot; nil = walk
 -- Cheap (perf: the card asks every refresh): a short walk plans nothing; neither does a walk no flight could beat
 -- (nearest flight point too far, or fewer than two known); a result holds within SHORTCUT_CELL yards until inputs change.
@@ -935,18 +1059,22 @@ Travel.SHORTCUT_SAVES = 45   -- the flight must save at least this many seconds.
 Travel.SHORTCUT_SHARE = 0.15 -- ...and this share of the walk
 Travel.SHORTCUT_CELL = 40
 local shortcutMemo, shortcutCount = {}, 0
-function Travel.Shortcut(from, to)
+function Travel.Shortcut(from, to, opts)
   from.w = from.w or world(from.m, from.x, from.y); to.w = to.w or world(to.m, to.x, to.y)
   if not (from.w and to.w and from.w[3] == to.w[3]) then return nil end
   local speed = Travel.Speed()
-  local walk = d(from, to) * Travel.OFFNET / speed
+  -- (the walk round, where the map's walks say the line is far too short: Travel.WalkYd)
+  local walk = (Travel.WalkYd(from, to) or d(from, to) * Travel.OFFNET) / speed
   if walk < Travel.SHORTCUT_MIN then return nil end
   local function margin(w) return math.max(Travel.SHORTCUT_SAVES, Travel.SHORTCUT_SHARE * w) end
   local taxi = (ns.State and ns.State.knownTaxi) or {}
   local known = 0; for _ in pairs(taxi) do known = known + 1 end -- (flight paths are only ever gained: their number says which)
   local C = Travel.SHORTCUT_CELL
   local tk = to.m .. ":" .. to.x .. ":" .. to.y
-  local key = table.concat({ from.m, math.floor(from.w[1] / C), math.floor(from.w[2] / C), tostring(taxi), known, speed, Travel.Side(), tostring(Travel.NET), tostring(ns.FLIGHT) }, "|")
+  -- (the hearthstone's part: whether the card may use it, and where it takes you now - nil when it is not ready)
+  local inn = opts and opts.hearth and Travel.HearthInn() or nil
+  local key = table.concat({ from.m, math.floor(from.w[1] / C), math.floor(from.w[2] / C), tostring(taxi), known, speed, Travel.Side(), tostring(Travel.NET), tostring(ns.FLIGHT),
+    inn and (inn.m .. ":" .. inn.x .. ":" .. inn.y .. ":" .. Travel.HearthValue()) or "-" }, "|")
   local memo = shortcutMemo[tk]
   if memo and memo.key == key then return memo.legs, memo.secs, memo.walk end
   if not memo then
@@ -954,6 +1082,21 @@ function Travel.Shortcut(from, to)
     memo = {}; shortcutMemo[tk] = memo; shortcutCount = shortcutCount + 1
   end
   memo.key, memo.legs, memo.secs, memo.walk = key, nil, nil, nil
+  -- the hearth: your inn in this zone, the walk from it to the spot short enough that the cast, the load and its price
+  -- beat the walk by the margin - then the trip planner says (the walk, a flight and the hearth weighed together)
+  if inn and inn.m == to.m then
+    local iw = world(inn.m, inn.x, inn.y)
+    if iw and iw[3] == to.w[3] then
+      local hs = Travel.HEARTH_CAST + Travel.HEARTH_LOAD + Travel.HearthValue() + math.sqrt((iw[1] - to.w[1]) ^ 2 + (iw[2] - to.w[2]) ^ 2) * Travel.OFFNET / speed
+      if hs <= walk - margin(walk) then
+        local legs, secs = Travel.Plan(from, to)
+        if legs and legs[1] and legs[1].how == "hearth" and secs then
+          memo.legs, memo.secs, memo.walk = legs, secs, walk
+          return legs, secs, walk
+        end
+      end
+    end
+  end
   -- the quickest a flight could be: the walk to your nearest flight point, the take-off, and a landing right on the spot
   local letter = ns.State.MyFaction() or "A"
   local near, count = nil, 0

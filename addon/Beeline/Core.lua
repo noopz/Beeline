@@ -3,6 +3,12 @@ local ADDON, ns = ...
 Beeline = ns
 ns.name = ADDON
 
+-- the map's ground line (meshLine, "Map Navigation Breadcrumbs") used to default off, and copyDefaults saved that off into
+-- every BeelineDB: on once for everyone (Mount Hyjal had no line round its cliffs with it off); anyone can turn it off again
+function ns.MeshLineOnce(db)
+  if db and not db.meshLineOn then db.meshLine = true; db.meshLineOn = true end
+end
+
 ns.DEFAULTS = {
   scale = 1.0,
   cardWidth = 360,
@@ -15,7 +21,7 @@ ns.DEFAULTS = {
   miniPin = true,        -- the card step's pin on the minimap (off: the game's own marker, with its above/below arrow, shows alone)
   miniPinScale = 0.5,    -- its size (small: the game's own marker and its above/below arrow show)
   pathLine = true,       -- dotted walking path on the world map and minimap
-  meshLine = false,      -- "Detailed map line": the line along the ground, round walls and cliffs, in the zones with a mesh (NavMesh.lua); off: none of it loads
+  meshLine = true,       -- "Map Navigation Breadcrumbs" (was "Detailed map line"): the line along the ground, round walls and cliffs, in the zones with a mesh (NavMesh.lua); off: none of it loads
   trails = true,         -- record where you walk in the capital cities (improves city paths)
   locked = false,
   rewardHint = true,     -- highlight the best quest reward
@@ -387,6 +393,7 @@ ns.On("ADDON_LOADED", function(name)
   copyDefaults(BeelineDB, ns.DEFAULTS)
   ns.db = BeelineDB
   ns.Style.UseSkin(ns.db.skin) -- (before any frame is built: FR_LOADED builds the card)
+  ns.MeshLineOnce(ns.db)
   -- combat fade used to default on: off once for everyone (anyone can turn it back on)
   if not ns.db.combatFadeReset then ns.db.combatFade = false; ns.db.combatFadeReset = true end
   -- the minimap marker's size used to default to 1.0: still on that old default, moved to the new one once

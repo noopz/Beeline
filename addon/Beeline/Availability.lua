@@ -73,17 +73,20 @@ end
 -- what this quest needs that you don't have: "needs Engineering 200", or nil (ns.QUEST_NEEDS in QuestData.lua; older
 -- plans don't check it). Your skills are read at most every 10 s.
 local skillsAt, skills = -100, {}
-local told = {}
+-- (said once per quest and what it needs at your rank - kept per character, ns.char.availTold: "quest 4181 needs
+-- Engineering 200" was logged again every session; said again only when that changes, e.g. you trained the skill)
+local toldNone = {}
 function Avail.ForgetSkills() skillsAt = -100 end -- (read again on the next ask: tests; a profession just learned)
 function Avail.Needs(q)
   local need = q and ns.QUEST_NEEDS and ns.QUEST_NEEDS[q]
   if not need then return nil end
-  local why
+  local why, rank
   if need.s then
     local now = (GetTime and GetTime()) or 0
     if now - skillsAt >= 10 then skillsAt, skills = now, (ns.State and ns.State.Skills and ns.State.Skills()) or {} end
     local have = skills[need.s]
-    if not have or (tonumber(have[1]) or 0) < (need.r or 1) then why = "needs " .. need.s .. " " .. (need.r or 1) end
+    rank = have and (tonumber(have[1]) or 0) or 0
+    if rank < (need.r or 1) then why = "needs " .. need.s .. " " .. (need.r or 1) end
   end
   if not why and need.sp then
     local known = (IsPlayerSpell and call(IsPlayerSpell, need.sp)) or (IsSpellKnown and call(IsSpellKnown, need.sp))
@@ -94,9 +97,15 @@ function Avail.Needs(q)
     local name, _, _, _, _, value = call(GetFactionInfoByID, need.rp[1])
     if name and plain(value) and type(value) == "number" and value < need.rp[2] then why = "needs more reputation with " .. name end
   end
-  if why and not told[q] and ns.Why then
-    told[q] = true
-    ns.Why("avail", "quest " .. q .. " " .. why .. ": left off your route")
+  if why and ns.Why then
+    local told = ns.char and ns.char.availTold
+    if ns.char and not told then told = {}; ns.char.availTold = told end
+    told = told or toldNone
+    local key = why .. "@" .. tostring(rank or "-")
+    if told[q] ~= key then
+      told[q] = key
+      ns.Why("avail", "quest " .. q .. " " .. why .. ": left off your route")
+    end
   end
   return why
 end

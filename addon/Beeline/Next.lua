@@ -23,9 +23,8 @@ Next.BEHIND_MAX = 6     -- ...the nearest this many
 Next.BEHIND_KEEP = 2    -- ...and the one on the card stays one out to this many times BEHIND_YD (no flipping as you walk)
 Next.HOLD_NEAR = 400    -- yards: a prize this close can come before the plan's trip or grind step
 Next.BEHIND_WORK = 150  -- seconds: an objective's work and the way to it, for a step that doesn't carry the planner's (s.work)
-Next.DISMISS_SECS = 900 -- "not now" on a while-you're-here stop: it stays off for this long...
-Next.DISMISS_YD = 500    -- ...or until you are this far from where you said it
-Next.dismissed = {}      -- step (the table: an inserted stop moves the numbers on) -> { t, x, y, inst }: where and when
+Next.DISMISS_SECS = 900 -- "not now" on a while-you're-here stop: its quest stays off the card for this long (Next.Dismiss)
+Next.dismissed = {}      -- "q:<quest>" (or a step key, for a step with no quest) -> { t = time(), m, inst, lvl, prog } (ns.char.notNow)
 Next.RESOLVE = 2        -- seconds: re-solve at least this often while things change
 Next.SERVICE = { accept = 8, turnin = 10, obj = 90, fp = 15, train = 40, bind = 15, ["goto"] = 5 }
 -- (a "go to" step - a dungeon run, a place to be - is a commitment, not a stop to fit in: it stays where the plan has it)
@@ -51,9 +50,21 @@ local function knownTaxiCount() return ns.State.KnownTaxiCount() end
 -- what a remembered trip or price depends on besides the plan: known flight paths, speed, level (the trip planner
 -- avoids zones far above you). Taken once per solve (Next.Pick); outside a solve, each call.
 local sigNow
-local function priceSig()
-  return sigNow or (knownTaxiCount() .. ":" .. speedNow() .. ":" .. ((UnitLevel and UnitLevel("player")) or 1))
+-- (and your hearthstone: ready and where it takes you - a trip from where you stand may start with it)
+local function hearthSig()
+  local inn = (ns.HearthCooldown and ns.HearthCooldown()) == 0 and ns.Travel.HearthInn and ns.Travel.HearthInn()
+  return inn and (inn.m .. "," .. inn.x .. "," .. inn.y) or "-"
 end
+local function priceSig()
+  return sigNow or (knownTaxiCount() .. ":" .. speedNow() .. ":" .. ((UnitLevel and UnitLevel("player")) or 1) .. ":" .. hearthSig())
+end
+-- Your hearthstone in the solve's far trips: any of them may start with it (it is one trip's, but a window seldom holds
+-- two far ones - and from where you stand only, a stop close by first would look like it lost the stone), not while
+-- a stop of the plan's is around you in your zone (Engine.HearthOk's rule: set per solve, Next.hearthFromHere; the
+-- trips remembered are dropped when it changes)
+Next.hearthFromHere = true
+local zoneHearth = true
+local NO_HEARTH = { hearth = false }
 local zoneMemo, zoneTaxi, startKeys = setmetatable({}, { __mode = "k" }), nil, 0
 local function travelSecs(a, b)
   local wa, wb = a.w, b.w
@@ -65,10 +76,13 @@ local function travelSecs(a, b)
   -- card's own shortcut check, Travel.Shortcut)
   if wa[3] == wb[3] then
     local yd = math.sqrt((wa[1] - wb[1]) ^ 2 + (wa[2] - wb[2]) ^ 2)
-    if yd < 900 or (a.m and a.m == b.m) or not (ns.Travel and ns.Travel.Plan) then return yd * OFFNET / speed end
+    -- (on one map, the walk round where its walks say the line is far too short: Travel.WalkYd - Mount Hyjal's summit
+    -- from the Tainted Foothills is 933 yd in a line and 4,370 by the road)
+    if a.m and a.m == b.m then return ((ns.Travel and ns.Travel.WalkYd and ns.Travel.WalkYd(a, b)) or yd * OFFNET) / speed end
+    if yd < 900 or not (ns.Travel and ns.Travel.Plan) then return yd * OFFNET / speed end
   end
   local n = priceSig()
-  if zoneTaxi ~= n then zoneMemo = setmetatable({}, { __mode = "k" }); zoneTaxi, startKeys = n, 0 end
+  if zoneTaxi ~= n or zoneHearth ~= Next.hearthFromHere then zoneMemo = setmetatable({}, { __mode = "k" }); zoneTaxi, startKeys, zoneHearth = n, 0, Next.hearthFromHere end
   local from = a.st or ("at:" .. math.floor(wa[1] / 250) .. ":" .. math.floor(wa[2] / 250) .. ":" .. tostring(wa[3]))
   -- (another zone: one trip per zone, plus the walk from its first stop; the same zone: each far stop on its own - a
   -- remembered stop on the far side of a big zone would make a nearer one look as far as that, and then some)
@@ -78,7 +92,7 @@ local function travelSecs(a, b)
   if e then return e.secs + ((to == b.m and e.w[3] == wb[3]) and straight(e.w, wb) or 0) end
   local v = 1800 -- (no way known: as good as unreachable for a window)
   if ns.Travel and ns.Travel.Plan and a.m and b.m then
-    local ok, legs, secs = ns.Call(ns.Travel.Plan, { m = a.m, x = a.x, y = a.y }, { m = b.m, x = b.x, y = b.y })
+    local ok, legs, secs = ns.Call(ns.Travel.Plan, { m = a.m, x = a.x, y = a.y }, { m = b.m, x = b.x, y = b.y }, not Next.hearthFromHere and NO_HEARTH or nil)
     if ok and legs and secs then v = secs end
   end
   do
@@ -180,7 +194,8 @@ end
 local function planSecs(a, b, ask)
   local A, B = wpos(a), wpos(b)
   if not (A and B) then return nil end
-  if A[3] == B[3] and (a.m == b.m or yd(A, B) < 900) then return yd(A, B) * OFFNET / speedNow() end
+  if A[3] == B[3] and a.m == b.m then return ((ns.Travel.WalkYd and ns.Travel.WalkYd(a, b)) or yd(A, B) * OFFNET) / speedNow() end
+  if A[3] == B[3] and yd(A, B) < 900 then return yd(A, B) * OFFNET / speedNow() end
   local e = farTrip(a, b, ask ~= false)
   if e == nil then return nil, true end
   return e and e.secs or nil
@@ -757,21 +772,65 @@ end
 local last -- { sig, at, pick, res }
 -- the next pick solves afresh, whatever the last one was (/bee report perf times a solve: the dev tools)
 function Next.Forget() last = nil end
--- a stop you said "not now" to, while it holds: you are still about where you said it, and not long after
--- (keyed by the step table, not its index: an inserted stop shifts the indices)
-local function holds(key, px, py, pinst)
+-- "Not now" keeps a quest off the card for a good while: DISMISS_SECS, wherever you ride in the zone - every step of
+-- that quest (its pick-up, objectives, hand-in, an added copy), by the quest, not the step (a step with no quest: by
+-- its key, Engine.Key). It ends early when the situation is another: you leave the zone (or continent), level up, or
+-- the quest moves (progress on it, or it is ready). Kept per character with the clock's time (ns.char.notNow), so a
+-- /reload or a relog inside the window keeps it. (It used to end 500 yd from where you said it: half a minute's ride,
+-- and the stop was back two minutes later - player report.)
+-- the quest's state, as one number: what of its objectives is done, and whether it is ready or in your log
+local function progOf(q)
+  local Q = q and ns.State.Quest(q)
+  if not (Q and Q.on) then return -1 end
+  local n = (Q.complete or Q.noObjectives) and 1000000 or 0
+  for _, o in ipairs(Q.objectives or {}) do n = n + (tonumber(o.have) or 0) + (o.finished and 1000 or 0) end
+  return n
+end
+local function keyOf(list, j)
+  local s = list and list[j]
+  if not s then return nil end
+  if s.q and s.q > 0 then return "q:" .. s.q end
+  return ns.Engine and ns.Engine.Key and ns.Engine.Key(j) or nil
+end
+Next.DismissKey = keyOf
+-- (the clock's time survives a relog; the game's GetTime is what the session's own clock says - either one past the
+-- window ends it, and a GetTime that went back - another boot - is not counted)
+local function clock() return (time and time()) or 0 end
+local function gclock() return (GetTime and GetTime()) or 0 end
+-- the "not now" of key, while it holds (m, inst: the zone and continent you are in) -> true; an ended one is dropped
+local function holds(key, m, pinst)
   local d = Next.dismissed[key]
   if not d then return false end
-  local now = GetTime and GetTime() or 0
-  if now - d.t > Next.DISMISS_SECS or d.inst ~= pinst or (d.x - px) ^ 2 + (d.y - py) ^ 2 > Next.DISMISS_YD ^ 2 then Next.dismissed[key] = nil; return false end
+  local q = tonumber(key:match("^q:(%d+)$"))
+  local lvl = (UnitLevel and UnitLevel("player")) or 0
+  local g = gclock()
+  if clock() - (d.t or 0) > Next.DISMISS_SECS or (d.g and g >= d.g and g - d.g > Next.DISMISS_SECS) or d.inst ~= pinst or (m ~= nil and d.m ~= m) or d.lvl ~= lvl or (q and d.prog ~= progOf(q)) then
+    Next.dismissed[key] = nil; return false
+  end
   return true
 end
+local function hereMap() local ok, m = pcall(ns.State.Position); return ok and m or nil end
 local function isDismissed(j, px, py, pinst)
-  local list = BeelineData and BeelineData.steps
-  local s = list and list[j]
-  return s ~= nil and holds(s, px, py, pinst)
+  if next(Next.dismissed) == nil then return false end
+  local key = keyOf(BeelineData and BeelineData.steps, j)
+  return key ~= nil and holds(key, hereMap(), pinst)
 end
 Next.IsDismissed = isDismissed
+-- is quest q put off ("not now") where you are now? (Engine.Compute: the plan's own step of a no-progress quest)
+function Next.QuestOff(q)
+  if next(Next.dismissed) == nil or not Next.dismissed["q:" .. q] then return false end
+  local ep = ns.Engine and ns.Engine.pos
+  local pinst = ep and ep[3]
+  if not pinst then local _, _, i = HBD:GetPlayerWorldPosition(); pinst = i end
+  return holds("q:" .. q, hereMap(), pinst)
+end
+-- the "not now"s kept from the last session (FR_LOADED): the same table is saved
+function Next.LoadDismissed()
+  local t = ns.char and ns.char.notNow
+  Next.dismissed = type(t) == "table" and t or {}
+  if ns.char then ns.char.notNow = Next.dismissed end
+end
+ns.On("FR_LOADED", function() pcall(Next.LoadDismissed) end)
 -- -> the step index to show, or nil (the plan's own next step stands)
 -- Already where the plan goes after its next trip (you flew on ahead, or rode somewhere yourself): the plan's steps
 -- in the zone you're in come first, the trip and what it was for wait (the card comes back to them after).
@@ -810,12 +869,34 @@ end
 -- you came into the plan's zone at another spot than its own (the flight path you know, a road from the next zone):
 -- its next step is far off, and Next.REJOIN_MIN or more of its own later steps, before its next trip, are right around
 -- you (the solve alone won't jump there: each step a pick passes over costs Horizon.STABILITY).
+-- Far and near go by the walk where the map's walks say a line is far too short (Travel.WalkYd). When the plan's next
+-- step is round a mountain - its walk over Next.HERE_ROUND times its line - "around you" reaches out to Next.HERE_SHARE of
+-- that walk (up to Next.HERE_REACH), and Next.HERE_ROUND_MIN of its later steps there will do: in Mount Hyjal the
+-- summit's flight path is 933 yd in a line from the Tainted Foothills and 4,370 by the road, and the card sent a player
+-- there first, past the foothills' own work (3.4.0 report, human mage 56; from the Winterspring crossing only three
+-- foothill steps can be done at 56). here: { map, x, y } where you are (without it: lines only).
 -- -> the first of them, or nil
-function Next.HereBlock(list, planned, px, py, pinst)
+Next.HERE_ROUND, Next.HERE_SHARE, Next.HERE_REACH, Next.HERE_ROUND_MIN = 2, 0.5, 2500, 2
+function Next.HereBlock(list, planned, px, py, pinst, here)
   local s0 = list[planned]
   if not (px and s0 and s0.m) then return nil end
-  local function near(s, yd) local w = wpos(s); return w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= yd ^ 2 end
-  if near(s0, Next.HERE_FAR) then return nil end
+  local me = here and here[1] and here[2] and here[3] and { m = here[1], x = here[2], y = here[3], w = { px, py, pinst } } or nil
+  local walkYd = ns.Travel and ns.Travel.WalkYd
+  -- (yards in a line, and the way there as yards of line: the walk over OFFNET, when that is longer)
+  local function dist(s)
+    local w = wpos(s)
+    if not (w and w[3] == pinst) then return nil end
+    local line = math.sqrt((w[1] - px) ^ 2 + (w[2] - py) ^ 2)
+    local walk = me and walkYd and s.m == me.m and walkYd(me, s)
+    return line, walk and math.max(line, walk / OFFNET) or line
+  end
+  local line0, d0 = dist(s0)
+  if line0 and d0 <= Next.HERE_FAR then return nil end
+  local reach, need = Next.HERE_YD, Next.REJOIN_MIN
+  if line0 and d0 > Next.HERE_ROUND * line0 then
+    reach = math.max(reach, math.min(Next.HERE_REACH, d0 * Next.HERE_SHARE)); need = Next.HERE_ROUND_MIN
+  end
+  local function near(s) local _, ds = dist(s); return ds ~= nil and ds <= reach end
   -- (only when you just came in: the plan's next step is the first of a visit, right after its trip there - not when you
   -- walk back to a town mid-visit, with full bags: its later steps there wait for the plan)
   local arrived = false
@@ -830,9 +911,9 @@ function Next.HereBlock(list, planned, px, py, pinst)
   for j = planned + 1, math.min(#list, planned + Next.REJOIN_SCAN) do
     local s = list[j]
     if isTrip(s) then break end
-    if Next.KIND[s.k] and s.m and E.Status(j) == "todo" and near(s, Next.HERE_YD) then
+    if Next.KIND[s.k] and s.m and E.Status(j) == "todo" and near(s) then
       j0 = j0 or j; n = n + 1
-      if n >= Next.REJOIN_MIN then return j0 end
+      if n >= need then return j0 end
     end
   end
   return nil
@@ -1019,7 +1100,7 @@ local function gatherWindow(c)
     if j0 and Next.useClock and Next.RejoinLoses(list, planned, j0, { w = { px, py, pinst }, m = c.here[1], x = c.here[2], y = c.here[3] }) then j0 = nil end
     if j0 then from = j0; holdPlanned, holdAt = false, nil; Next.rejoin = { at = j0, trip = planned } end
   elseif px then
-    local j0 = Next.rules.hereBlock and Next.HereBlock(list, planned, px, py, pinst)
+    local j0 = Next.rules.hereBlock and Next.HereBlock(list, planned, px, py, pinst, c.here)
     if j0 then from = j0; Next.rejoin = { at = j0, wait = planned } end
   end
   -- (the log as the window fills it, in plan order: a pick-up past the room left ends the window like a full log, so
@@ -1446,6 +1527,13 @@ local function solveStops(c)
   if pf and not byStep[pf] then c.add(pf, { plan = pf }); c.wload = c.wload + 1 end
   c.pf = pf
   if #c.stops == 0 then return false end
+  -- (the hearthstone from here: not with one of the plan's stops around you - Engine.HearthOk)
+  local nearYd2 = ((ns.Engine.HEARTH_NEAR_YD) or 600) ^ 2
+  Next.hearthFromHere = true
+  for _, st in ipairs(c.stops) do
+    local w = st.plan and st.w
+    if w and w[3] == pinst and st.m == here[1] and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= nearYd2 then Next.hearthFromHere = false; break end
+  end
   local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap }
   P.clock = Next.useClock and clockFor(c, anchor) or nil
   Next.lastP, Next.lastBy, Next.whyNotMemo = P, byStep, {} -- (for Next.WhyNot: "why not that step?")
@@ -1606,7 +1694,7 @@ local function pick(planned)
   if ns.Is(UnitIsDeadOrGhost, "player") and last and last.pick and list[last.pick] and E.Status(last.pick) == "todo" then return last.pick end
 
   -- (a "not now" ends when you move on: checked every solve, not only when that stop is a candidate again)
-  for key in pairs(Next.dismissed) do holds(key, px, py, pinst) end
+  for key in pairs(Next.dismissed) do holds(key, here[1], pinst) end
   local c = { E = E, St = St, list = list, planned = planned, px = px, py = py, pinst = pinst, here = here, load = load, cap = cap,
     roomInLog = load < cap, -- (a full log: no pick-up is a candidate at all)
     sig = sig, now = now, onTrip = onTrip,
@@ -1882,9 +1970,15 @@ function Next.ConfusionPrice(i, c)
 end
 
 -- can the card's step be put off ("not now")? Only a stop the solver took in from where you are - a hand-in while
--- you're here, a quest right behind you, one you picked up on the way - never the plan's own next step.
+-- you're here, a quest right behind you, one you picked up on the way - never the plan's own next step. Except a quest
+-- in your log with no progress from a visit of the plan you are past (Engine.NoProgress, Engine.PastVisit: one picked
+-- up by accident): that one you can put off even as the plan's step, and the card moves on (Engine.Compute)
 function Next.CanDismiss(i)
-  for _, s in ipairs((Next.res and Next.res.seq) or {}) do if s.step == i then return ((s.opt or s.behind) and true) or false end end
+  for _, s in ipairs((Next.res and Next.res.seq) or {}) do if s.step == i and (s.opt or s.behind) then return true end end
+  local list = BeelineData and BeelineData.steps
+  local s = list and list[i]
+  local E = ns.Engine
+  if s and s.q and s.q > 0 and (s.k == "obj" or s.k == "turnin") and E and E.NoProgress and E.NoProgress(s.q) and E.PastVisit(list, i) then return true end
   return false
 end
 -- a quest the plan has earlier, taken up again because it is still worth XP here (the solve's "behind" stop): the card
@@ -1893,7 +1987,8 @@ function Next.IsBehind(i)
   local st = seqStop(i)
   return (st and st.behind) and true or false
 end
--- "not now": the stop leaves the card until you move on or a while passes, and the plan's order stands
+-- "not now": the stop's quest leaves the card for DISMISS_SECS (or until the zone, your level or the quest changes), and
+-- the plan's order stands
 function Next.Dismiss(i)
   if not Next.CanDismiss(i) then return false end
   -- (where you are: the position the once-a-second check measured, as the solve uses it)
@@ -1902,8 +1997,11 @@ function Next.Dismiss(i)
   if ep then px, py, pinst = ep[1], ep[2], ep[3] else px, py, pinst = HBD:GetPlayerWorldPosition() end
   if not px then return false end
   local list = BeelineData and BeelineData.steps
-  if not (list and list[i]) then return false end
-  Next.dismissed[list[i]] = { t = GetTime and GetTime() or 0, x = px, y = py, inst = pinst }
+  local key = keyOf(list, i)
+  if not key then return false end
+  local s = list[i]
+  Next.dismissed[key] = { t = clock(), g = gclock(), m = hereMap(), inst = pinst, lvl = (UnitLevel and UnitLevel("player")) or 0, prog = (s.q and s.q > 0) and progOf(s.q) or nil }
+  if ns.char then ns.char.notNow = Next.dismissed end -- (kept per character: a /reload keeps it)
   last = nil
   if ns.Engine and ns.Engine.focus == i then ns.Engine.focus, ns.Engine.focusWhy = nil, nil end
   if ns.Engine and ns.Engine.Refresh then ns.Engine.Refresh() end
