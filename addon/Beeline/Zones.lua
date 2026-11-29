@@ -133,9 +133,11 @@ for _, e in ipairs({ "FR_STATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REM
 end
 -- assume: { [quest] = true } handed in before you start (what a zone would hold once you did the chain start it needs)
 -- onlyZone: walk only that zone's steps (your plan's next zone, when it has no zone route of its own)
-function ns.ZoneXpLeft(r, level, assume, onlyZone)
+-- (from: only the route's steps from that one on - ns.Ready: the plan from its Hyjal visit)
+local NO_STEP = {}
+function ns.ZoneXpLeft(r, level, assume, onlyZone, from)
   if not (r and ns.QuestXp) then return nil end
-  local k = tostring(r.id) .. ":" .. tostring(level) .. ":" .. tostring(onlyZone)
+  local k = tostring(r.id) .. ":" .. tostring(level) .. ":" .. tostring(onlyZone) .. ":" .. tostring(from)
   if assume then local a = {}; for q in pairs(assume) do a[#a + 1] = q end; table.sort(a); k = k .. ":" .. table.concat(a, ",") end
   if wallCache[k] then return wallCache[k] end
   local S, E = ns.State, ns.Engine
@@ -148,7 +150,8 @@ function ns.ZoneXpLeft(r, level, assume, onlyZone)
     total = total + n; xpNow = xpNow + n
     while L < 60 and T[L] and T[L] > 0 and xpNow >= T[L] do xpNow = xpNow - T[L]; L = L + 1 end
   end
-  for _, s in ipairs(ns.Steps(r)) do
+  for n, s in ipairs(ns.Steps(r)) do
+    if from and n < from then s = NO_STEP end
     local q = s.q
     -- (handed in or not is asked last, of a pick-up or hand-in that would count: the game is asked about fewer quests -
     -- an objective step, a gray pick-up, a hand-in of a quest you don't have count for nothing either way)
@@ -510,4 +513,153 @@ function ns.ZoneRate(r)
   local trip = r.tripSecs
   if not trip then return nil end
   return r.xpLeft / (r.xpLeft / xph + trip / 3600)
+end
+
+----------------------------------------------------------------------------------------------------------------
+-- Ready for a zone: a zone the plans enter late on purpose (Mount Hyjal: its level-60 quests open at 57, so the main
+-- visit starts at 56) is the better way to finish once you're ready for it, wherever the plan has you. At its level
+-- (ns.Ready.AT: your level and the share of it you have, from UnitXP), while the plan has you in a lower stretch, the
+-- card's headline offers it once - "Ready for Mount Hyjal" - only when its quests still there for you, and their
+-- kills, carry you to 60 (ns.Ready.MARGIN times the XP you need). "Go to Hyjal" takes its zone route (Where to?'s own
+-- way, Paths.Request); "Not yet" is quiet until your next level. The plan's stretch you skip stays in Where to?.
+----------------------------------------------------------------------------------------------------------------
+local Ready = {}
+ns.Ready = Ready
+Ready.AT = { ["Mount Hyjal"] = 56.5 }
+Ready.SHORT = { ["Mount Hyjal"] = "Hyjal" }
+Ready.MARGIN = 1.1
+Ready.SEC_PER_KILL = 22 -- (the planner's: tools/plan-fold.js)
+Ready.AMBIENT = 0.25 -- the XP that comes with a hand-in beyond its reward and counted kills: mobs in the way, rested (tools/world.js)
+-- your level with the share of it you have: 56.5 is halfway through 56
+function Ready.LevelNow()
+  local L = (UnitLevel and UnitLevel("player")) or 1
+  local x, mx = (UnitXP and UnitXP("player")) or 0, (UnitXPMax and UnitXPMax("player")) or 0
+  return L + ((mx > 0) and math.min(0.999, x / mx) or 0)
+end
+-- XP from where you are to 60
+function Ready.XpTo60()
+  local L = (UnitLevel and UnitLevel("player")) or 1
+  local T = ns.XP_TO_LEVEL or {}
+  local need = -((UnitXP and UnitXP("player")) or 0)
+  for l = L, 59 do need = need + (T[l] or 0) end
+  return math.max(0, need)
+end
+-- a kill's XP (the classic formula, as tools/world.js)
+function Ready.KillXp(mob, L)
+  local gray = L <= 5 and 0 or (L <= 39 and (L - math.floor(L / 10) - 5) or (L - math.floor(L / 5) - 1))
+  if mob <= gray then return 0 end
+  local base = L * 5 + 45
+  if mob >= L then return math.floor(base * (1 + 0.05 * (mob - L)) + 0.5) end
+  return math.floor(base * (1 - (L - mob) / (L - gray + 5)) + 0.5)
+end
+-- the XP the plan still has for you from step `from` on: its quests (ns.ZoneXpLeft: not done, takeable at your level,
+-- their chains, with the planner's AMBIENT share) and the kills of their work (the planner's estimate: a kill every
+-- SEC_PER_KILL of a kill or collect step's work)
+local xpMemo = {}
+function Ready.Forget() xpMemo = {} end -- (tests)
+function Ready.XpFrom(r, from, L)
+  local k = tostring(r and r.id) .. ":" .. tostring(from) .. ":" .. tostring(L) .. ":" .. tostring(ns.ZoneChoicesGen and ns.ZoneChoicesGen())
+  if xpMemo.k == k then return xpMemo.v, xpMemo.q, xpMemo.kx end
+  local q = ((ns.ZoneXpLeft and ns.ZoneXpLeft(r, L, nil, nil, from)) or 0) * (1 + Ready.AMBIENT)
+  local kx, S = 0, ns.State
+  for n, s in ipairs(ns.Steps(r)) do
+    if n >= from and s.k == "obj" and s.q and tonumber(s.work) and not S.IsCompleted(s.q) and not (ns.Nope and ns.Nope(s.q)) then
+      local w = tostring(s.text or "")
+      if w:find("^Kill %d") or w:find("^Collect %d") or w:find("^Slay %d") then
+        kx = kx + math.floor(tonumber(s.work) / Ready.SEC_PER_KILL + 0.5) * Ready.KillXp(tonumber(s.level) or L, L)
+      end
+    end
+  end
+  xpMemo = { k = k, v = q + kx, q = q, kx = kx }
+  return q + kx, q, kx
+end
+-- the plan's main visit to the zone: its first step there at the zone's level (the plan's own late visit, not an
+-- earlier pass for a flight path), from the plan's place on -> its index, or nil (none ahead)
+function Ready.VisitOf(list, zone, from, lvl)
+  local E = ns.Engine
+  for j = math.max(1, from or 1), #list do
+    local s = list[j]
+    if s.zone == zone and s.q and (E.PlanLevel(j) or 0) >= lvl then return j end
+  end
+  return nil
+end
+-- the offer now: { zone, at = the plan's step to go on from (its visit's way in), visit = its first quest step there,
+-- xp, need } or nil. On your built-in plan only (the place you go on from is the plan's)
+function Ready.Offer()
+  local d = BeelineData
+  if not d or d.dungeon or d.special or d.branch or d.zoneRoute then return nil end
+  if not (ns.planKey and ns.planKey.starter) then return nil end
+  local E = ns.Engine
+  if not E or E.view or (E.Capped and E.Capped()) or ns.Is(IsInInstance) then return nil end
+  local lvl = Ready.LevelNow()
+  if lvl >= 60 then return nil end
+  local L = math.floor(lvl)
+  local p = E.planned
+  if not p then return nil end
+  for zone, at in pairs(Ready.AT) do
+    local no = ns.char and ns.char.readyNo and ns.char.readyNo[zone]
+    local pl = E.PlanLevel and E.PlanLevel(p)
+    local ps = d.steps[p]
+    -- (not while you're there, nor once the plan has you at its level or in the zone: the plan goes there itself)
+    if lvl >= at and no ~= L and pl ~= nil and pl < math.floor(at) and not (ps and ps.zone == zone) then
+      local pm = ns.State.Position and ns.State.Position()
+      local here = pm and ns.Util and ns.Util.MapName and ns.Util.MapName(pm)
+      local visit = here ~= zone and Ready.VisitOf(d.steps, zone, p + 1, math.floor(at))
+      if visit then
+        -- (you go on from its way in: the trip into the zone just before it, when there is one)
+        local from = visit
+        for j = visit - 1, math.max(p + 1, visit - 4), -1 do if E.IsTrip(d.steps[j]) then from = j; break end end
+        local xp = Ready.XpFrom(d, visit, L)
+        local need = Ready.XpTo60()
+        if xp >= Ready.MARGIN * need then return { zone = zone, at = from, visit = visit, xp = xp, need = need } end
+      end
+    end
+  end
+  return nil
+end
+-- the card's words for it: headline, sub-line, the go button
+function Ready.Words(o)
+  local short = Ready.SHORT[o.zone] or o.zone
+  return "Ready for " .. o.zone, "It's the best experience to 60 at this point", "Go to " .. short
+end
+-- the "?": the numbers, short
+function Ready.Why(o)
+  local P = ns.Paths
+  local function k(n) return (P and P.Short and P.Short(n)) or tostring(math.floor(n)) end
+  return "~" .. k(o.xp) .. " XP in your plan from " .. o.zone .. " on; " .. k(o.need) .. " to 60.", "What it skips stays in Where to?."
+end
+-- said once in chat, the first time it shows at a level
+function Ready.Said(o)
+  local L = (UnitLevel and UnitLevel("player")) or 1
+  ns.char.readySaid = ns.char.readySaid or {}
+  if ns.char.readySaid[o.zone] == L then return end
+  ns.char.readySaid[o.zone] = L
+  local head, sub = Ready.Words(o)
+  ns.Print(head .. ": " .. sub:sub(1, 1):lower() .. sub:sub(2) .. ".")
+  if ns.Why then ns.Why("path", string.format("ready for %s at %.1f: ~%d XP there, %d to 60", o.zone, Ready.LevelNow(), o.xp, o.need)) end
+end
+-- the buttons
+-- Go: your place in the built-in plan moves to its visit there (Engine.Place by the step: ns.char.join.at) - what the
+-- plan does before it is behind you, as when you join it, and the plan goes on from there to 60
+function Ready.Go(o)
+  o = o or Ready.Offer()
+  local E = ns.Engine
+  if not (o and E and ns.planKey and ns.planKey.starter) then return end
+  if ns.char.readyNo then ns.char.readyNo[o.zone] = nil end
+  local L = (UnitLevel and UnitLevel("player")) or 1
+  local old = ns.char.join
+  ns.char.join = { plan = ns.planKey.starter, level = L, seen = L, at = E.Key(o.at), had = old and old.had }
+  E.ResetFloor(); E.StateChanged()
+  if ns.ZoneCountsChanged then ns.ZoneCountsChanged() end
+  if ns.Why then ns.Why("join", "to " .. o.zone .. " now: the plan goes on from its visit there, step " .. o.at) end
+  ns.Print(o.zone .. " it is: your plan goes on from there. What it skips stays in Where to?.")
+  E.Refresh()
+end
+function Ready.NotYet(o)
+  o = o or Ready.Offer()
+  if not o then return end
+  ns.char.readyNo = ns.char.readyNo or {}
+  ns.char.readyNo[o.zone] = (UnitLevel and UnitLevel("player")) or 1
+  if ns.Why then ns.Why("path", "not yet for " .. o.zone .. ": asked again at the next level") end
+  ns.Fire("FR_STEP", ns.Engine.Shown())
 end

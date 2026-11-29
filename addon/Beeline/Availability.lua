@@ -33,9 +33,11 @@ local function level() return (UnitLevel and UnitLevel("player")) or 0 end
 function Avail.Seen(q, fromMap)
   if not q then return end
   local A = store()
+  local was = A.seen[q]
   A.seen[q] = { t = time(), lvl = level() }
   local no = A.no[q]
-  if not no then return end
+  -- (newly on offer, and the route's pick-up of it waited on the data's level for it: to do now - Engine statusRaw)
+  if not no then return was == nil and Avail.WaitedOnData(q) end
   -- (nor once turned down at two levels, its quests before it done - no.stay: a level isn't the reason, and the map
   -- doesn't say this giver has it. Only the giver listing it, or you undoing it, brings it back)
   if fromMap and (no.lvl == level() or no.stay) then
@@ -48,6 +50,15 @@ function Avail.Seen(q, fromMap)
   A.no[q] = nil
   if ns.Why then ns.Why("avail", "quest " .. q .. " is offered after all: back on your route") end
   return true -- (changed: back on the route)
+end
+-- the route's pick-up of q waits on the level the data gives it (its minimum, or red to you) - what an offer overrides
+function Avail.WaitedOnData(q)
+  local E = ns.Engine
+  local c = E and E._planIndex and E._planIndex()
+  local j = c and c.accept and c.accept[q]
+  local s = j and BeelineData and BeelineData.steps and BeelineData.steps[j]
+  if not s then return false end
+  return (s.minLevel ~= nil and level() < s.minLevel) or (E.TooHigh ~= nil and E.TooHigh(s) and true) or false
 end
 -- the game did not offer this quest at its giver (q: quest id, npc: who you talked to, step: the route's pick-up, if
 -- known). The first time, a level up brings it back. Turned down again at a higher level, with every quest before it
@@ -65,6 +76,7 @@ function Avail.NotOffered(q, npc, name, step)
   local tries = ((old and (old.tries or 1)) or 0) + 1
   local stay = (#waits == 0 and tries >= 2) or nil
   A.no[q] = { t = time(), lvl = lvl, npc = npc, tries = tries, stay = stay, req = req, waits = #waits > 0 and waits or nil }
+  A.seen[q] = nil -- (offered before, not now: the window says so - no longer taken as on offer, Engine statusRaw)
   local what = stay and "left off your route until the game offers it" or "left off your route until you level up"
   if ns.Why then ns.Why("avail", (name or ("quest " .. q)) .. ": " .. tostring(npc) .. " doesn't offer it to you - " .. what) end
   ns.Print((name or ("Quest " .. q)) .. ": " .. tostring(npc) .. " doesn't offer it to you, so it's off your route" .. (stay and "." or " for now."))
@@ -240,7 +252,8 @@ end
 function Avail.Taken(q)
   if not q then return end
   justTaken[q] = (GetTime and GetTime()) or 0
-  if Avail.Seen(q) and ns.Engine then ns.Engine.Refresh() end -- (taken: offered - a "not offered" goes)
+  local hadNo = store().no[q] ~= nil
+  if Avail.Seen(q) and hadNo and ns.Engine then ns.Engine.Refresh() end -- (taken: offered - a "not offered" goes; the log's own refresh does the rest)
 end
 ns.On("QUEST_ACCEPTED", function(a, b) Avail.Taken(type(b) == "number" and b or a) end) -- ((questID), or (logIndex, questID) on older clients)
 -- a quest the giver can't offer yet for a reason we know: a quest before it not handed in (the window you open to hand
@@ -289,6 +302,12 @@ function Avail.Judge(r)
     if g.hostile and ns.Engine then ns.Engine.StateChanged() end
   end
   if not r.partial and r.npc then
+    -- (offered before, not listed now: no longer taken as on offer - the data's level or earlier quest counts again)
+    local A, list = store(), BeelineData and BeelineData.steps
+    for _, s in ipairs(list or {}) do
+      local q = s.k == "accept" and s.npc == r.npc and s.q
+      if q and not offered[q] and A.seen[q] and not takenRecently(q) and not ns.State.OnQuest(q) then A.seen[q] = nil; changed = true end
+    end
     for q, s in pairs(expectedFrom(r.npc)) do
       if not offered[q] and not takenRecently(q) and not Avail.Waits(q) and Avail.NotOffered(q, r.npc, s.name, s) then changed = true end
     end

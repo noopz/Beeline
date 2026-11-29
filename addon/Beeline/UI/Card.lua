@@ -91,6 +91,11 @@ local function build()
   cur.noChain = Style.Button(cur, "skip chain start", 90, 14, function() local s = steps()[ns.Engine.Shown() or 0]; if s and s.chainStart and ns.Stitch then ns.Stitch.Refuse(s.chainStart) end end, "Take this chain start off your route. It won't be added again.", C.dim, 10)
   cur.noChain:SetWidth(cur.noChain.label:GetStringWidth() + 10)
   cur.noChain:Hide()
+  -- "Ready for <zone>" (ns.Ready): its two buttons under the headline
+  cur.readyGo = Style.Button(cur, "Go", 90, 20, function() if ns.Ready then ns.Ready.Go() end end, "Your plan goes on from there. What it skips stays in Where to?.", C.good, 12)
+  cur.readyNo = Style.Button(cur, "Not yet", 70, 20, function() if ns.Ready then ns.Ready.NotYet() end end, "Asked again at your next level.", C.dim, 12)
+  cur.readyNo:SetWidth(math.ceil(cur.readyNo.label:GetStringWidth()) + 20)
+  cur.readyGo:Hide(); cur.readyNo:Hide()
   cur.bars = {}
   cur.heads = {} -- the dungeon state's quest names, one above each quest's bars
   cur.note = Style.Text(cur, 11, C.sub)
@@ -321,6 +326,7 @@ function Card.Fill()
   cur.nbars = 0
   cur.choice = nil; for _, r in ipairs(cur.optRows or {}) do r:Hide() end
   cur.map:Hide(); cur.nope:Hide(); cur.notOffered:Hide(); cur.notNow:Hide(); cur.later:Hide(); cur.fq:Hide(); cur.noChain:Hide()
+  cur.readyGo:Hide(); cur.readyNo:Hide(); cur.ready = nil
   local function bar() cur.nbars = cur.nbars + 1; local b = cur.bars[cur.nbars]; if not b then b = Style.Bar(cur); cur.bars[cur.nbars] = b end; return b end
   -- (kind: the step kind whose own mark this is, for a skin with the game's marks)
   local function look(color, glyph, kind) Style.PaintMark(cur, color, glyph, kind) end
@@ -423,6 +429,19 @@ function Card.Fill()
     Card.SetButtons(nil); return
   end
   Card.zoneDoneSince = nil -- (a step to show: the zone you picked is not done)
+  -- ready for a zone the plan enters late on purpose (ns.Ready): the headline offers it until you answer; the arrow and
+  -- the rows under the card stay on your step
+  local ro = not ns.Engine.view and ns.Ready and ns.Ready.Offer()
+  if ro then
+    local head, sub, go = ns.Ready.Words(ro)
+    look(C.gold, "icon-note")
+    cur.titleText:SetText(head); cur.detail:SetText(sub); setNote("")
+    cur.readyGo.label:SetText(go); cur.readyGo:SetWidth(math.ceil(cur.readyGo.label:GetStringWidth()) + 24)
+    cur.readyGo:Show(); cur.readyNo:Show()
+    cur.ready = ro
+    ns.Ready.Said(ro)
+    Card.SetButtons(steps()[i]); return
+  end
   local s = steps()[i]
   local kind = Style.Kind(s)
   local title, detail = Card.Describe(s)
@@ -626,6 +645,12 @@ function Card.Layout()
     nn:ClearAllPoints(); nn:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
     y = y + LINK_H
   end
+  if cur.readyGo:IsShown() then
+    y = y + 8
+    cur.readyGo:ClearAllPoints(); cur.readyGo:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
+    cur.readyNo:ClearAllPoints(); cur.readyNo:SetPoint("LEFT", cur.readyGo, "RIGHT", 8, 0)
+    y = y + 20
+  end
   local prevLink = nn:IsShown() and nn or nil
   for _, tagBtn in ipairs({ cur.fq, cur.noChain }) do
     if tagBtn:IsShown() then
@@ -669,8 +694,7 @@ function Card.Layout()
   -- itself isn't listed again)
   local shownI = ns.Engine.Shown()
   local base = ns.Engine.PlanAt and ns.Engine.PlanAt() or shownI
-  local up = {}
-  for _, j in ipairs(ns.Engine.Upcoming(base and base ~= shownI and base - 1 or shownI, 9)) do if j ~= shownI and #up < 8 then up[#up + 1] = j end end
+  local up = Card.NextRows(shownI, base, 8)
   local grouped = {}; for _, j in ipairs(ns.Engine.Group(ns.Engine.Shown() or 0)) do grouped[j] = true end
   local rows = {}
   if cur.dungeon and ns.Engine.Shown() then rows[1] = ns.Engine.Shown() end -- the plan's step, for when you're out again
@@ -806,6 +830,43 @@ local repaint = ns.Debounce(0, function()
   if f and not f.cur.animOut:IsPlaying() then Card.Layout() end -- (the animation lays it out when it ends)
 end)
 function Card.Repaint() if f then repaint() end end
+-- The rows under the card: what it takes next, in the order it will take it, n at most (step indices).
+-- 1. the card on a trip: the step its last leg goes to (Engine.TripStop: the work by where you land - Mount Hyjal's
+--    foothills by Bluebell, not the summit's flight path the visit was planned to open with);
+-- 2. the solve's own order after the card's step (Next.res, when it is the solve for this card);
+-- 3. the plan's order from its place.
+-- A quest's step of one kind is listed once (a stop added for a chain start beside the plan's own: "Accept Cleansing
+-- Winds" twice), the first the card takes; nor the card's own again. Looking at another step: the plan's order.
+local rowsSeen, rowsUsed = {}, {}
+function Card.NextRows(shownI, base, n)
+  local E, list, out = ns.Engine, steps(), {}
+  wipe(rowsSeen); wipe(rowsUsed)
+  local function keyOf(j) local s = list[j]; return s and s.q and s.q > 0 and (s.k .. ":" .. s.q) or nil end
+  local k0 = shownI and keyOf(shownI)
+  if k0 then rowsSeen[k0] = true end
+  local function add(j)
+    if not j or j == shownI or rowsUsed[j] or #out >= n or not list[j] or E.IsDone(j) then return end
+    local k = keyOf(j)
+    if k then if rowsSeen[k] then return end rowsSeen[k] = true end
+    rowsUsed[j] = true; out[#out + 1] = j
+  end
+  local cs = shownI and list[shownI]
+  if cs and not E.view then
+    if E.IsTrip(cs) and E.TripStop then
+      local t = E.TripStop(cs)
+      local idx = t and E._planIndex and E._planIndex().idx[t]
+      add(idx)
+    end
+    local res = ns.Next and ns.Next.res
+    if res and res.first and res.first.step == shownI then
+      for _, st in ipairs(res.seq or {}) do if st.step then add(st.step) end end
+    end
+  end
+  for _, j in ipairs(E.Upcoming(base and base ~= shownI and base - 1 or shownI, n + 6)) do add(j) end
+  return out
+end
+-- the "Ready for <zone>" offer the card shows (ns.Ready), or nil
+function Card.ReadyShown() return f and f.cur and f.cur.ready or nil end
 
 ns.On("FR_LOADED", function() build(); f:SetShown(not ns.db.hidden); Card.Update() end)
 ns.On("FR_STEP_DONE", function() if f then Card.Update(true) end end)

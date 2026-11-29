@@ -518,6 +518,15 @@ function Engine.Place()
   local key = ns.planKey and ns.planKey.starter
   local j = key and ns.char and ns.char.join
   if Engine.noPlace or not (j and j.plan == key and tonumber(j.level) and j.level > 1) then return nil end
+  -- (a place you chose by a step, the key of the plan's step you go on from - ns.Ready's "Go to Hyjal": that step)
+  if j.at then
+    local c, list = planIndex()
+    if c.joinAtKey ~= j.at then
+      c.joinAtKey, c.joinAt = j.at, false
+      for i = 1, #list do if Engine.Key(i) == j.at then c.joinAt = i; break end end
+    end
+    if c.joinAt then return j.level, c.joinAt end
+  end
   return j.level, joinStep(j.level)
 end
 -- Where you start. The trip you join at is the plan at your level, but the plan's stretches of the JOIN_GAP levels
@@ -717,12 +726,12 @@ local function passedPart(c, list)
   local j = ns.char and ns.char.join
   local m = c.pp
   if m and m.L == L and m.place == Engine.Place and m.first == Engine.FirstStretch and m.noPlace == Engine.noPlace
-    and m.key == (ns.planKey and ns.planKey.starter) and m.jl == (j and j.level) and m.jp == (j and j.plan) and m.jf == (j and j.first) then
+    and m.key == (ns.planKey and ns.planKey.starter) and m.jl == (j and j.level) and m.jp == (j and j.plan) and m.jf == (j and j.first) and m.ja == (j and j.at) then
     return m.before, m.low, m.at
   end
   local before, low, at = passedPartFresh(c, list, L)
   c.pp = { L = L, place = Engine.Place, first = Engine.FirstStretch, noPlace = Engine.noPlace, key = ns.planKey and ns.planKey.starter,
-    jl = j and j.level, jp = j and j.plan, jf = j and j.first, before = before, low = low, at = at }
+    jl = j and j.level, jp = j and j.plan, jf = j and j.first, ja = j and j.at, before = before, low = low, at = at }
   return before, low, at
 end
 function passedPartFresh(c, list, L)
@@ -1302,8 +1311,16 @@ local function statusRaw(i)
     -- (on a trip: one put off - you can't take it yet, it is red to you, you said later, or it follows one of those -
     -- waits, and comes back at its level: Engine.TripLater)
     if isTripRoute(BeelineData) and Engine.TripLaterOf(s) then return "wait" end
-    if s.minLevel and UnitLevel("player") < s.minLevel then return "wait" end
-    if Engine.TooHigh(s) then return "wait" end -- (red: the game's own colour, Engine.TooHigh)
+    -- (the game offered it to you - a giver's window listed it, or the map's "!" - at your level: on offer now, whatever
+    -- the data says it needs; until a giver's window leaves it out again, Avail.NotOffered. Bluebell in Mount Hyjal
+    -- offered Rub Some Dirt In It and Leaves to Ligatures at 56 and the card passed them as waiting)
+    local av = ns.char and ns.char.avail
+    local seen = av and av.seen and av.seen[s.q]
+    local offered = seen ~= nil and ((type(seen) == "table" and tonumber(seen.lvl)) or 0) <= (UnitLevel("player") or 0)
+    if not offered then
+      if s.minLevel and UnitLevel("player") < s.minLevel then return "wait" end
+      if Engine.TooHigh(s) then return "wait" end -- (red: the game's own colour, Engine.TooHigh)
+    end
     -- on a zone you picked, its prerequisites not handed in (ns.QUEST_PRE): it waits, like a level - the giver would
     -- have nothing for you (a zone route is planned from the main route's progress, which a zone hopper may not have).
     -- Your own plan has its prerequisites earlier in it. A quest the game showed on offer anyway (Availability) is
@@ -1533,7 +1550,7 @@ function Engine.FindPlace(force)
     if not e or at == 1 or (e >= L - Engine.JOIN_GAP and not away) then level, fresh = old and old.level or 0, false end
   end
   if not fresh then
-    ns.char.join = { plan = key, level = level, seen = L, first = old and old.first, had = old and old.had }
+    ns.char.join = { plan = key, level = level, seen = L, first = old and old.first, had = old and old.had, at = old and old.at }
     if batch then wipe(batch) end
     return level
   end
@@ -1651,7 +1668,7 @@ end
 local function doneKey(skipFrom, skipTo)
   local c = ns.char or {}
   local j = c.join
-  return table.concat({ Engine.stateGen, tostring(c.manualDone), tostring(c.skipped), tostring(c.nope), tostring(j), j and tostring(j.level) or "", j and tostring(j.first) or "",
+  return table.concat({ Engine.stateGen, tostring(c.manualDone), tostring(c.skipped), tostring(c.nope), tostring(j), j and tostring(j.level) or "", j and tostring(j.first) or "", j and tostring(j.at) or "",
     tostring(UnitLevel and UnitLevel("player")), tostring(skipFrom), tostring(skipTo), tostring(BeelineData) }, "|")
 end
 -- the background check: a job of ns.Jobs (kind "verify": after route changes and solves), one at a time

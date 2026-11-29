@@ -315,6 +315,9 @@ function Explain.Lines(i)
   local list = steps()
   local s = i and list[i]
   if not s then add("Nothing to do here: your route is done."); return out end
+  -- (the card offers a zone you're ready for, ns.Ready: its numbers)
+  local ro = ns.Card and ns.Card.ReadyShown and ns.Card.ReadyShown()
+  if ro and ns.Ready then local a, b = ns.Ready.Why(ro); add(a); add(b, ns.Style.C.dim); return out end
   local planned = ns.Engine.planned
   local trip, legs = tripOf(s)
   local here = Explain.HereZone()

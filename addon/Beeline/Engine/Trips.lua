@@ -42,11 +42,34 @@ local function stepIndex(s) if not s then return nil end return planIndex().idx[
 -- was done, for a visit whose hand-ins were blocked; none doable: the first placed there, as before)
 local thereTo -- (the zone placedThere asks for: one function, no closure per ask)
 local function placedThere(_, t) return t.m and t.x and not t.unknown and t.m == thereTo end
+-- (and of those, the first near where the trip lands - the flight path you have there - by the walk: a visit planned to
+-- open far from it (Mount Hyjal's, at the summit's flight path, 4,400 yd up the road from Bluebell in the Tainted
+-- Foothills, where every way in lands) starts with the work by the landing; the far step waits until you get there.
+-- None near: the first, as before)
+Engine.TRIP_NEAR_YD = 800
+local landAt = {} -- (the landing placedNear asks about: one table, no closure per ask)
+local function placedNear(j, t)
+  if not placedThere(j, t) then return false end
+  local yd = ns.Travel and ns.Travel.WalkYd and ns.Travel.WalkYd(landAt, t)
+  return yd ~= nil and yd <= Engine.TRIP_NEAR_YD
+end
+-- the flight master you'd land at in zone m: the one you have there (nil: none known)
+local function landing(m)
+  for _, f in ipairs((ns.FLIGHT and ns.FLIGHT[m]) or {}) do
+    if ns.Travel and ns.Travel.KnowsFlightPoint and ns.Travel.KnowsFlightPoint(m, f[3]) then return f end
+  end
+end
 local function firstStop(s)
   if s._stop then return s._stop end
   local i = stepIndex(s); if not i then return nil end
   local list = steps()
   thereTo = s.to
+  local fm = Engine.VisitFirst and s.to and landing(s.to)
+  if fm then
+    landAt.m, landAt.x, landAt.y = s.to, fm[1], fm[2]
+    local jn = Engine.VisitFirst(i, placedNear)
+    if jn then return list[jn] end
+  end
   local j0 = Engine.VisitFirst and Engine.VisitFirst(i, placedThere)
   if j0 then return list[j0] end
   for j = i + 1, #list do
@@ -55,6 +78,7 @@ local function firstStop(s)
     if t.m and t.x and not t.unknown and t.m == s.to then return t end
   end
 end
+Engine.TripStop = firstStop -- (tests)
 function Engine.TravelPlan(s)
   local HBD = LibStub("HereBeDragons-2.0")
   if not (s and s.k == "fly" and s.to and not s.boat and ns.FLIGHT and HBD) then return nil end
