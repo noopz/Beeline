@@ -196,14 +196,26 @@ function Stitch.Splice()
         why = nil -- (you said no to this chain start: not offered again)
       else
         -- in order, each after the one before, all before the quest that needs them
-        local added, minI, ok, yards = {}, E.current, true, 0
+        -- (a step of it the route already has: that one, where it is when it comes in time; one it has only after the
+        -- quest that needs it is moved up - added here, the later one taken out once the whole chain start fits)
+        local added, minI, ok, yards, later = {}, E.current, true, 0, {}
         for _, c in ipairs(packet) do
           local target; for j = minI, #d.steps do if d.steps[j] == s then target = j; break end end
-          local at = target and E.InsertStop(c, px, py, pinst, { minIndex = minI, maxIndex = target, maxCost = P.maxYards, why = "a chain start for " .. name })
-          if not at then ok = false; break end
-          yards = yards + (E.lastInsertCost or 0)
-          c.chainStart = s.q
-          added[#added + 1] = c; minI = at + 1
+          local have = target and E.FindSame(d.steps, c)
+          if have and have >= minI and have < target then
+            minI = have + 1
+          else
+            if have and have > target then later[#later + 1] = d.steps[have] end
+            local at = target and E.InsertStop(c, px, py, pinst, { minIndex = minI, maxIndex = target, maxCost = P.maxYards, why = "a chain start for " .. name, dupOk = true })
+            if not at then ok = false; break end
+            yards = yards + (E.lastInsertCost or 0)
+            c.chainStart = s.q
+            added[#added + 1] = c; minI = at + 1
+          end
+        end
+        if ok and #later > 0 then
+          local gone = {}; for _, t in ipairs(later) do gone[t] = true end
+          E.RemoveSteps(function(t) return gone[t] == true end, true)
         end
         if ok then
           -- what it costs and what it opens: the detour at your speed plus the stops, and the XP of it and what it opens
@@ -268,6 +280,9 @@ function Stitch.Splice()
   -- (stitched once it is done: a splice dropped half way runs again)
   if not empty then d.steps._stitched = true end
   Stitch.last = res
+  -- (the zone's route as you enter it, with your quests and chain starts in: the card looks at it afresh, not held on the
+  -- step it showed a moment before the splice - Next.commit)
+  if (res.spliced > 0 or carriedN > 0) and ns.Next then ns.Next.commit, ns.Next.block = nil, nil end
   if carriedQ > 0 then ns.Print(carriedQ .. " quest" .. (carriedQ == 1 and "" or "s") .. " from your log added to this zone's route (" .. carriedN .. " step" .. (carriedN == 1 and "" or "s") .. ").") end
   if res.spliced > 0 then ns.Print(res.spliced .. " step" .. (res.spliced == 1 and "" or "s") .. " added first, the start of a chain this zone needs (" .. table.concat(res.costs or {}, "; ") .. "). \"Skip chain start\" on the card if you'd rather not.") end
   if #res.notes > 0 then ns.Print("Left out here: " .. res.notes[1] .. (#res.notes > 1 and (" (+" .. (#res.notes - 1) .. " more: /bee why)") or "") .. ".") end

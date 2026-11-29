@@ -86,9 +86,30 @@ end
 -- opts.rough: priced by straight-line detours alone (never more than the real price: it can only rule a far stop out)
 -- opts.at: at this step, no search (a quest giver you stand next to: now). opts.dry: nothing is added; -> where, cost
 -- opts.maxIndex: only before this step (a side quest's objective: while the quest still gives XP)
+-- opts.dupOk: add it even when the route has the same step (Stitch moves that one: it removes it after)
+-- The same quest's step of the same kind and objective already on the route, not done: nothing is added - that step is
+-- the stop (its index is returned). A chain start for Rootwork added Cleansing Winds' pick-up beside the Mount Hyjal
+-- route's own, and the card listed it twice ("Scarlet Dart Tuber 5/6" twice in "Do these here")
+function Engine.SameWork(a, b)
+  if not (a and b and a.q and a.q > 0 and a.q == b.q and a.k == b.k) then return false end
+  if a.k ~= "obj" then return true end
+  return (a.match or a.text) == (b.match or b.text) and (a.item == b.item) and (a.target == b.target)
+end
+function Engine.FindSame(list, new, except)
+  if not (new and new.q and new.q > 0) then return nil end
+  for j = 1, #list do
+    local t = list[j]
+    if t ~= new and t ~= except and Engine.SameWork(t, new) and not Engine.IsDone(j) then return j end
+  end
+  return nil
+end
 function Engine.InsertStop(new, px, py, pinst, opts)
   opts = opts or {}
   local list = steps()
+  if not opts.dupOk and not opts.dry then
+    local j = Engine.FindSame(list, new)
+    if j then Engine.lastInsertCost = 0; return j end
+  end
   local cur = Engine.current
   if not cur then return nil end
   -- (from your place in the plan, not the card's step when that is behind it: a quest from the part you passed, the

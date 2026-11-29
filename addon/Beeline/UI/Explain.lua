@@ -276,9 +276,21 @@ local function devGround(i)
   end
 end
 
+-- the card let go of the work it was on because step i saves a lot (Next.commitLeft): -> line, why, fact, or nil
+Explain.LEFT_FOR = 600 -- seconds the card says so
+local function leftGround(i)
+  local L = ns.Next and ns.Next.commitLeft
+  local s = steps()[i]
+  if not (L and s and L.at == s and (L.saves or 0) >= 60 and GetTime and GetTime() - (L.t or 0) <= Explain.LEFT_FOR) then return nil end
+  local m = minutes(L.saves)
+  return "Saves ~" .. m .. " min · " .. short(nameOf(L.from), 26) .. " waits",
+    "~" .. m .. " min quicker this way. " .. nameOf(L.from) .. " comes after.", nil
+end
 -- the card's one grounded line for step i (plain text, Explain.LINE_MAX at most), or nil
 function Explain.Ground(i)
   if not i or ns.Engine.view then return nil end
+  local okL, l = pcall(leftGround, i)
+  if okL and l then return fit(l) end
   local okD, d = pcall(devGround, i)
   if okD and d then return fit(d) end
   if ns.Engine.planned and i ~= ns.Engine.planned then return nil end -- (a pick with no reason: not the plan's line either)
@@ -288,6 +300,8 @@ function Explain.Ground(i)
 end
 -- the "?": -> why, fact (nil when step i has no grounded line)
 function Explain.GroundLong(i)
+  local okL, l, lw, lf = pcall(leftGround, i)
+  if okL and l then return lw, lf end
   local okD, _, why, fact = pcall(devGround, i)
   if okD and why then return why, fact end
   if ns.Engine.planned and i ~= ns.Engine.planned then return nil end

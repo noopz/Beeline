@@ -91,11 +91,17 @@ local function build()
   cur.noChain = Style.Button(cur, "skip chain start", 90, 14, function() local s = steps()[ns.Engine.Shown() or 0]; if s and s.chainStart and ns.Stitch then ns.Stitch.Refuse(s.chainStart) end end, "Take this chain start off your route. It won't be added again.", C.dim, 10)
   cur.noChain:SetWidth(cur.noChain.label:GetStringWidth() + 10)
   cur.noChain:Hide()
-  -- "Ready for <zone>" (ns.Ready): its two buttons under the headline
-  cur.readyGo = Style.Button(cur, "Go", 90, 20, function() if ns.Ready then ns.Ready.Go() end end, "Your plan goes on from there. What it skips stays in Where to?.", C.good, 12)
-  cur.readyNo = Style.Button(cur, "Not yet", 70, 20, function() if ns.Ready then ns.Ready.NotYet() end end, "Asked again at your next level.", C.dim, 12)
-  cur.readyNo:SetWidth(math.ceil(cur.readyNo.label:GetStringWidth()) + 20)
-  cur.readyGo:Hide(); cur.readyNo:Hide()
+  -- the card switched you to a zone you're ready for (ns.Ready): "Off to Mount Hyjal" and Stay, a row under the headline
+  cur.readyLine = Style.Text(cur, 11, C.gold)
+  cur.readyStay = Style.Button(cur, "Stay", 50, 16, function() if ns.Ready then ns.Ready.Stay() end end, "Keep your plan's place. Asked again at your next level.", C.dim, 10)
+  cur.readyStay:SetWidth(math.ceil(cur.readyStay.label:GetStringWidth()) + 16)
+  cur.readyLine:Hide(); cur.readyStay:Hide()
+  -- an elite quest near you (ns.Elite): its two buttons under the headline
+  cur.eliteGroup = Style.Button(cur, "Find a group", 90, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Keep(e.q) end end, "Keep it: the card counts it as your work here. Solo it if you can.", C.good, 11)
+  cur.eliteGroup:SetWidth(math.ceil(cur.eliteGroup.label:GetStringWidth()) + 18)
+  cur.eliteSkip = Style.Button(cur, "Skip", 50, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Skip(e.q, e.name) end end, "Not this level. Held, you can drop it from your log too.", C.dim, 11)
+  cur.eliteSkip:SetWidth(math.ceil(cur.eliteSkip.label:GetStringWidth()) + 18)
+  cur.eliteGroup:Hide(); cur.eliteSkip:Hide()
   cur.bars = {}
   cur.heads = {} -- the dungeon state's quest names, one above each quest's bars
   cur.note = Style.Text(cur, 11, C.sub)
@@ -326,7 +332,8 @@ function Card.Fill()
   cur.nbars = 0
   cur.choice = nil; for _, r in ipairs(cur.optRows or {}) do r:Hide() end
   cur.map:Hide(); cur.nope:Hide(); cur.notOffered:Hide(); cur.notNow:Hide(); cur.later:Hide(); cur.fq:Hide(); cur.noChain:Hide()
-  cur.readyGo:Hide(); cur.readyNo:Hide(); cur.ready = nil
+  cur.readyLine:Hide(); cur.readyStay:Hide(); cur.ready = nil
+  cur.eliteGroup:Hide(); cur.eliteSkip:Hide(); cur.elite = nil
   local function bar() cur.nbars = cur.nbars + 1; local b = cur.bars[cur.nbars]; if not b then b = Style.Bar(cur); cur.bars[cur.nbars] = b end; return b end
   -- (kind: the step kind whose own mark this is, for a skin with the game's marks)
   local function look(color, glyph, kind) Style.PaintMark(cur, color, glyph, kind) end
@@ -429,19 +436,20 @@ function Card.Fill()
     Card.SetButtons(nil); return
   end
   Card.zoneDoneSince = nil -- (a step to show: the zone you picked is not done)
-  -- ready for a zone the plan enters late on purpose (ns.Ready): the headline offers it until you answer; the arrow and
-  -- the rows under the card stay on your step
-  local ro = not ns.Engine.view and ns.Ready and ns.Ready.Offer()
-  if ro then
-    local head, sub, go = ns.Ready.Words(ro)
-    look(C.gold, "icon-note")
+  -- switched to a zone you're ready for (ns.Ready): one line and Stay under the headline; the card is the way there
+  -- an elite quest near you (ns.Elite): the headline suggests it; the arrow and the rows stay on your step
+  local el = not ns.Engine.view and ns.Elite and ns.Elite.Suggest()
+  if el then
+    local head, sub = ns.Elite.Words(el)
+    look(C.warn, "icon-note")
     cur.titleText:SetText(head); cur.detail:SetText(sub); setNote("")
-    cur.readyGo.label:SetText(go); cur.readyGo:SetWidth(math.ceil(cur.readyGo.label:GetStringWidth()) + 24)
-    cur.readyGo:Show(); cur.readyNo:Show()
-    cur.ready = ro
-    ns.Ready.Said(ro)
+    cur.elite = el
+    if not ns.Elite.Kept(el.q) then cur.eliteGroup:Show() end
+    cur.eliteSkip:Show()
     Card.SetButtons(steps()[i]); return
   end
+  local sw = not ns.Engine.view and ns.Ready and ns.Ready.Switched()
+  if sw then cur.readyLine:SetText("Off to " .. sw.zone); cur.readyLine:Show(); cur.readyStay:Show(); cur.ready = sw end
   local s = steps()[i]
   local kind = Style.Kind(s)
   local title, detail = Card.Describe(s)
@@ -645,11 +653,18 @@ function Card.Layout()
     nn:ClearAllPoints(); nn:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
     y = y + LINK_H
   end
-  if cur.readyGo:IsShown() then
+  if cur.eliteSkip:IsShown() then
     y = y + 8
-    cur.readyGo:ClearAllPoints(); cur.readyGo:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
-    cur.readyNo:ClearAllPoints(); cur.readyNo:SetPoint("LEFT", cur.readyGo, "RIGHT", 8, 0)
-    y = y + 20
+    local first = cur.eliteGroup:IsShown() and cur.eliteGroup or cur.eliteSkip
+    first:ClearAllPoints(); first:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
+    if first ~= cur.eliteSkip then cur.eliteSkip:ClearAllPoints(); cur.eliteSkip:SetPoint("LEFT", first, "RIGHT", 8, 0) end
+    y = y + 18
+  end
+  if cur.readyStay:IsShown() then
+    y = y + 7
+    cur.readyLine:ClearAllPoints(); cur.readyLine:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -(y + 2))
+    cur.readyStay:ClearAllPoints(); cur.readyStay:SetPoint("LEFT", cur.readyLine, "RIGHT", 8, 0)
+    y = y + 16
   end
   local prevLink = nn:IsShown() and nn or nil
   for _, tagBtn in ipairs({ cur.fq, cur.noChain }) do
@@ -865,7 +880,7 @@ function Card.NextRows(shownI, base, n)
   for _, j in ipairs(E.Upcoming(base and base ~= shownI and base - 1 or shownI, n + 6)) do add(j) end
   return out
 end
--- the "Ready for <zone>" offer the card shows (ns.Ready), or nil
+-- the switch to a zone you're ready for the card shows (ns.Ready.Switched), or nil
 function Card.ReadyShown() return f and f.cur and f.cur.ready or nil end
 
 ns.On("FR_LOADED", function() build(); f:SetShown(not ns.db.hidden); Card.Update() end)

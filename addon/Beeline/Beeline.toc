@@ -57,11 +57,13 @@ NavMesh.lua
 Drops.lua
 FunCandidates.lua
 QuestData.lua
+EliteQuests.lua
 Patrol.lua
 Chains.lua
 Stitch.lua
 Learn.lua
 Availability.lua
+Elite.lua
 ItemQuests.lua
 QuestItems.lua
 Next.lua

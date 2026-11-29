@@ -860,13 +860,19 @@ function behindYouRaw(s, planOnly)
   if State.IsCompleted(q) then return false end
   if State.OnQuest(q) then
     -- in your log. Following the plan, or picked up since you joined it: the plan's, wherever it leads
-    local had = at and ns.char.join and ns.char.join.had
-    if s.k == "accept" or s.inserted or not (had and had[q]) then return false end -- (a stop added for it is on your way)
+    local j = ns.char.join
+    local had = at and j and j.had
+    -- (a place you chose by a step - Go to Hyjal, ns.Ready - goes on from there: a quest of the stretch it skips is behind
+    -- you, in your log or not, and comes back only as a stop on the way - Felnok Steelspring's hand-in in Everlook held the
+    -- card in Dun Morogh after Go to Hyjal, 3.4.2 report)
+    local chose = at and j and j.at ~= nil
+    if s.k == "accept" or s.inserted or not (chose or (had and had[q])) then return false end -- (a stop added for it is on your way)
     -- yours from before you joined: on the plan if what is left of it is ahead of you - or it is finished and its
     -- hand-in is in the zone you are in (handed in first)
     local n = nextStep(q, c, list)
     if not n then return before(i) end
     if not before(n) then return false end
+    if chose then return true end -- (gone past by choice: only a stop on the way brings it back - the solve's, near you)
     return not (Engine.here ~= nil and list[n].k == "turnin" and list[n].m == Engine.here)
   end
   if s.k ~= "accept" then
@@ -1273,6 +1279,8 @@ local function statusRaw(i)
   -- (a pick-up you skipped on another route: the quest is skipped, whichever route shows it - Engine.Skip)
   if s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and not State.OnQuest(s.q) then return "done" end
   if s.q and ns.Nope(s.q) then return "done" end -- you said you're not doing this quest
+  -- an elite quest is no plan step: optional, the card suggests it near you (ns.Elite) - until you keep it ("Find a group")
+  if s.q and ns.Elite and ns.Elite.OffPlan(s.q) then return "done" end
   if s.side and s.away and s.k == "accept" then return "done" end -- a side quest offered at its giver, and you walked on (Engine.SideOffer)
   -- the game did not offer it to you (Availability.lua): off the route until you level up or it is offered
   if s.q and ns.Avail and ns.Avail.Unavailable(s.q) and not State.OnQuest(s.q) and not State.IsCompleted(s.q) then return "done" end
@@ -2169,12 +2177,18 @@ function Engine.Group(i)
   local s = list[i]
   if not s or s.k ~= "obj" or s.unknown then return out end -- (work with no known place is not "here")
   local function here(t) return t.k == "obj" and not t.unknown and t.m == s.m and math.abs((t.x or 0) - (s.x or 0)) <= 0.02 and math.abs((t.y or 0) - (s.y or 0)) <= 0.02 end
+  -- (one bar an objective: a copy of the card's step, or of another here, is left out - Engine.SameWork)
+  local function dup(t)
+    if Engine.SameWork(t, s) then return true end
+    for _, k in ipairs(out) do if Engine.SameWork(list[k], t) then return true end end
+    return false
+  end
   local a = i
   while a > 1 and a > i - 8 and here(list[a - 1]) do a = a - 1 end
-  for j = a, i - 1 do if not Engine.IsDone(j) then out[#out + 1] = j end end
+  for j = a, i - 1 do if not Engine.IsDone(j) and not dup(list[j]) then out[#out + 1] = j end end
   for j = i + 1, math.min(#list, i + 8) do
     if not here(list[j]) then break end
-    if not Engine.IsDone(j) then out[#out + 1] = j end
+    if not Engine.IsDone(j) and not dup(list[j]) then out[#out + 1] = j end
   end
   return out
 end
@@ -2394,13 +2408,14 @@ end
 -- a refresh for something the game said (a new zone, logging in): its solve in the background, like the log's
 function Engine.RefreshBg() Engine.Coalesce(Engine.Refresh) end
 -- remove the steps pred says from the route (inserted stops only): numbers, keys and the remembered run follow
-function Engine.RemoveSteps(pred)
+-- any: plan steps too, not only inserted stops (Stitch: a later copy of a step a chain start needs earlier)
+function Engine.RemoveSteps(pred, any)
   local list = steps()
   local d = BeelineData
   local choices = d and list == d.steps and d.choices -- (kept by position: InsertStop shifts them on)
   local n = 0
   for j = #list, 1, -1 do
-    if list[j].inserted and pred(list[j]) then
+    if (any or list[j].inserted) and pred(list[j]) then
       table.remove(list, j); n = n + 1
       if choices then for _, c in ipairs(choices) do if c.at and c.at > j then c.at = c.at - 1 end end end
       if Engine.current and Engine.current > j then Engine.current = Engine.current - 1 end
