@@ -369,7 +369,9 @@ local function countsMoved()
 end
 ns.On("FR_STATE", countsMoved)
 ns.On("FR_PROGRESS", countsMoved)
-ns.On("FR_ROUTE_CHANGED", function() Engine.focus = nil; wipe(lastHave); wipe(progressAt); wipe(progressWhere) end)
+local function forgetProgress() Engine.focus = nil; wipe(lastHave); wipe(progressAt); wipe(progressWhere) end
+ns.On("FR_ROUTE_CHANGED", forgetProgress)
+ns.OnFreshSession(function() forgetProgress(); wipe(watchAt); shortcutSeen = nil end)
 -- did your kills or loot count for this step lately (Engine.PROGRESS_HOLD), or are you still where they counted
 -- (Engine.PROGRESS_YD, Engine.PROGRESS_STAY)? You're plainly on it, then. Your place is the one the arrow's check
 -- measured last (Engine.pos, once a second): no position read here

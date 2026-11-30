@@ -53,6 +53,12 @@ function ns.Is(fn, ...)
   if not ok or v == nil or (issecretvalue and issecretvalue(v)) then return false end
   return v and true or false
 end
+-- What this session remembered of your play, which a new login starts without (kill counts seen, answers asked
+-- lately): each module registers how to forget it; ns.FreshSession() runs them all (the replay harness, between two
+-- scenarios of one simulator run: one character after another, as two logins)
+local fresh = {}
+function ns.OnFreshSession(fn) fresh[#fresh + 1] = fn end
+function ns.FreshSession() for _, fn in ipairs(fresh) do fn() end end
 local listeners = {}
 ns._listeners = listeners -- (the simulator's perf battery times each one: tests/_perf.lua)
 -- every repeating timer the addon runs, kept so the perf battery can price what the addon costs per second standing or

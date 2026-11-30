@@ -125,7 +125,9 @@ local sideSteps, sideAt, sideX, sideY = {}, -100, nil, nil -- the pick-ups offer
 Engine.SIDE_QUIET = { ["not for you"] = true, ["yours already"] = true, ["on your route"] = true, ["in your log"] = true, ["not near your level"] = true }
 local sideNo = {} -- [quest] = when it last did not fit (asked again after SIDE_AGAIN s: the answer walks the whole route)
 Engine.SIDE_AGAIN = 30
-ns.On("FR_ROUTE_CHANGED", function() wipe(sideSteps); wipe(sideNo); sideAt = -100 end)
+local function forgetSide() wipe(sideSteps); wipe(sideNo); sideAt = -100 end
+ns.On("FR_ROUTE_CHANGED", forgetSide)
+ns.OnFreshSession(forgetSide)
 -- called with the focus, about once a second with your position (force: look now)
 function Engine.SideOffer(px, py, pinst, force)
   local d = BeelineData

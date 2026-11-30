@@ -35,8 +35,7 @@ Next.BAG_PRIZE = { [0] = 900, [1] = 500, [2] = 300, [3] = 200, [4] = 120, [5] = 
 function Next.Enabled() return ns.db and ns.db.smartNext ~= false end
 -- the special rules on top of the solve, each one switch (measured with the pick audit: tools/pick-audit.js --addon)
 Next.rules = { behindTravel = true, behindAhead = true, localBlock = true, hereBlock = true, visitNear = true, visitHere = true, pickupFirst = true, behind = true, belowFloor = true, ownAtFrom = true,
-  commit = false } -- (commit: Next.commit, off until it is reworked - held from the start it cost the simulated players ~38% more
-  -- out-and-back trips for a few flips less; commit_test runs it on)
+  commit = true } -- (commit: Next.commit, the card holds the work it shows - docs/research/live-routing.md)
 
 local wpos = ns.Util.WPos
 local isTrip = ns.Engine.IsTrip
@@ -773,7 +772,7 @@ end
 
 local last -- { sig, at, pick, res }
 -- the next pick solves afresh, whatever the last one was (/bee report perf times a solve: the dev tools)
-function Next.Forget() last = nil; Next.commit, Next.block = nil, nil end -- (and the work the card is on: Next.commit)
+function Next.Forget() last = nil; Next.commit = nil end -- (and the work the card is on: Next.commit)
 -- "Not now" keeps a quest off the card for a good while: DISMISS_SECS, wherever you ride in the zone - every step of
 -- that quest (its pick-up, objectives, hand-in, an added copy), by the quest, not the step (a step with no quest: by
 -- its key, Engine.Key). It ends early when the situation is another: you leave the zone (or continent), level up, or
@@ -835,8 +834,9 @@ end
 ns.On("FR_LOADED", function() pcall(Next.LoadDismissed) end)
 
 ----------------------------------------------------------------------------------------------------------------
--- Commitment: the work on the card is the work you're on. Once the card shows a piece of work - its step, that
--- quest's other steps within Next.COMMIT_AREA of it, the objectives done at that spot (Engine.Group) - the card stays
+-- Commitment: the work on the card is the work you're on. Once the card shows a piece of work - its step and the work at
+-- that spot: for an objective, the objectives done there (Engine.Group); for an NPC, that quest's other stops at that
+-- NPC (Next.PASS_NEAR) - the card stays
 -- on that work until it is done or can't be done (not offered, blocked, "not now", not doing), you clearly leave it,
 -- or another pick saves a lot. The solve still orders the work inside it as it likes (the nearest objective next):
 -- the headline stays on the same quest and place. Without it each threshold the player crossed while doing what the
@@ -849,13 +849,13 @@ ns.On("FR_LOADED", function() pcall(Next.LoadDismissed) end)
 --   at it (engaged): within its spread + COMMIT_ENGAGE, or your kills count for it. Another pick must save
 --     Next.COMMIT_SAVE, nothing is an interrupt (a hand-in at an NPC you pass: the ready-nearby line offers it), and
 --     you leave it COMMIT_LEAVE past its spread, for COMMIT_LEAVE_SECS.
--- Letting go for a saving says so on the card (Next.commitLeft: "Saves ~N min over finishing <it>"). A block the card
--- came from (Next.HereBlock, Next.LocalBlock: "these are right around you") holds the same way while its steps are
--- around you (Next.block), so finishing one of its quests doesn't hand the card to the far step it was put before.
--- Trips (fly, hearth, boat) and steps with no place are no unit: the plan's own.
+-- Letting go for a saving says so on the card (Next.commitLeft: "Saves ~N min · <it> waits"). A trip on the card (fly,
+-- hearth, boat) is a unit of its own; a step with no place is none. The block a step came from (Next.HereBlock,
+-- Next.LocalBlock) is not held past its own bounds: held, a block's far stops kept the simulated players from the plan's
+-- way (thin trips +7%, riding +2%) - only the step on the card is.
 -- Cost: a walk over the unit's few steps a solve, and one more solve only when a pick would leave the unit.
 ----------------------------------------------------------------------------------------------------------------
-Next.COMMIT_AREA = 400        -- yards: a quest's steps this close to the card's step are one piece of work with it
+Next.COMMIT_AREA = 400        -- yards: the furthest a step of the unit may be from the card's step
 Next.COMMIT_ENGAGE = 100      -- yards past the unit's spread: you are at it
 Next.COMMIT_LEAVE = 400       -- yards (walk) past the unit's spread (at it) or past the nearest you came (heading there)
 Next.COMMIT_LEAVE_SECS = 30   -- ...for this long: clearly left, not a swing round a mob
@@ -864,7 +864,6 @@ Next.COMMIT_SAVE = 240        -- seconds: what another pick must save over finis
 Next.COMMIT_SAVE_HEADING = 120 -- ...over the work you're heading to
 Next.COMMIT_START = 60        -- yards nearer than where the card showed it: you're heading there (started on it)
 Next.commit = nil -- { lead, set = { [step] = true }, steps, w, m, spread, engaged, best, awayAt, live, d }
-Next.block = nil  -- { key = the plan's step it was put before, trip, at = its first step, m, reach }
 Next.commitLeft = nil -- { at = the step shown instead, from = the unit's step, saves, t }
 Next.leftWork = nil -- { set, w, spread, t }: the work you clearly left - sending you back to it takes a saving
 Next.LEFT_SECS = 600
@@ -893,19 +892,13 @@ end
 
 -- the card shows step i (FR_STEP): inside the unit it stays; other work starts a new one
 function Next.CommitShown(i)
-  if not Next.rules.commit then Next.commit, Next.block, Next.leftWork = nil, nil, nil; return end
+  if not Next.rules.commit then Next.commit, Next.leftWork = nil, nil; return end
   local E = ns.Engine
   local list = BeelineData and BeelineData.steps
   local s = i and list and list[i]
   local L = Next.commitLeft
   if L and L.at ~= s then Next.commitLeft = nil end
   local C = Next.commit
-  local rj = Next.rejoin
-  if s and rj and rj.at and i >= rj.at and list[rj.at] then
-    local key = list[rj.trip or rj.wait or 0]
-    local B = Next.block
-    if not (B and B.key == key and B.m == list[rj.at].m) then Next.block = { key = key, trip = rj.trip ~= nil, at = list[rj.at], m = list[rj.at].m, reach = rj.reach } end
-  end
   if C and s and C.set[s] then C.lead = s; return end
   -- (a trip on the card - Fly to Eastern Plaguelands - is the work too: what is worth doing before it was weighed when
   -- the card first showed it; on the way to the flight master, only a stop you are standing at comes first)
@@ -926,10 +919,16 @@ function Next.CommitShown(i)
     local reach = math.sqrt(d2) + rOf(t)
     if reach > spread then spread = reach end
   end
-  if s.q and s.q > 0 then
-    for j = math.max(1, i - 30), math.min(#list, i + 150) do
+  -- (the work at that spot only: an objective with the objectives done there (Engine.Group, below); at an NPC, that
+  -- quest's other stops there. Not the quest's other work or other quests: held to a quest's objectives across the area,
+  -- or to its objective out of town after its pick-up, the simulated players broke the plan's own interleaving of the
+  -- quests there and went out and back more (thin trips +6%, riding +2%)
+  if NPC_KIND[s.k] then -- (the same NPC: its name when the step has one, else that spot)
+    local P2 = Next.PASS_NEAR ^ 2
+    for j = math.max(1, i - 8), math.min(#list, i + 8) do
       local t = list[j]
-      if t.q == s.q and t.m == s.m and Next.KIND[t.k] and not t.unknown then take(t) end
+      local tw = NPC_KIND[t.k] and t.m == s.m and not t.unknown and wpos(t)
+      if tw and tw[3] == w[3] and t.q == s.q and (s.npc == nil or t.npc == s.npc) and (tw[1] - w[1]) ^ 2 + (tw[2] - w[2]) ^ 2 <= P2 then take(t) end
     end
   end
   if E and E.Group then for _, j in ipairs(E.Group(i)) do take(list[j]) end end
@@ -945,7 +944,9 @@ function Next.CommitShown(i)
     live = {}, best = d0, d0 = d0, lastD = d0, lastT = d0 and gclock() }
 end
 ns.On("FR_STEP", function() local E = ns.Engine; if E and E.CardAt then pcall(Next.CommitShown, E.CardAt()) end end)
-ns.On("FR_ROUTE_CHANGED", function() Next.commit, Next.block, Next.commitLeft, Next.leftWork = nil, nil, nil, nil end)
+local function forgetCommit() Next.commit, Next.commitLeft, Next.leftWork = nil, nil, nil end
+ns.On("FR_ROUTE_CHANGED", forgetCommit)
+ns.OnFreshSession(forgetCommit)
 
 -- the unit as it stands for this solve: its steps still to do (C.live), how far you are, at it or not, left it or
 -- not -> the commitment, or nil (done, impossible, or left: let go)
@@ -998,7 +999,7 @@ local function commitLive(c)
     C.awayAt = C.awayAt or now
     if jumped or now - C.awayAt >= Next.COMMIT_LEAVE_SECS then
       commitWhy("left the work at " .. nameOfStep(C.lead) .. ": you went " .. (d == math.huge and "elsewhere" or (math.floor(d) .. " yd off")))
-      Next.commit, Next.block = nil, nil
+      Next.commit = nil
       -- (and the solve's memory of it: the margin would keep the card on the very work you left; sending you back to
       -- it takes a real saving, Next.leftWork, until you come back near it or LEFT_SECS pass)
       if last and last.pickStep and C.set[last.pickStep] then last = nil end
@@ -1011,27 +1012,6 @@ local function commitLive(c)
   return C
 end
 Next._commitLive = commitLive -- (tests)
-
--- the block the card came from, held while you are on its work (Next.block): its first step to do around you, or nil
-local function stickyBlock(c, trip)
-  local B = Next.block
-  if not (B and B.trip == trip and B.key == c.list[c.planned] and c.here[1] == B.m) then return nil end -- (on its map only)
-  local E, list, px, py, pinst = c.E, c.list, c.px, c.py, c.pinst
-  local j = E._planIndex().idx[B.at]
-  if not j then Next.block = nil; return nil end
-  local me = c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil
-  local reach = B.reach and (B.reach + Next.COMMIT_LEAVE)
-  for k = j, math.min(#list, j + Next.REJOIN_SCAN) do
-    local s = list[k]
-    if isTrip(s) then break end
-    if Next.KIND[s.k] and s.m == B.m and not s.inserted and E.Status(k) == "todo" then
-      if not reach then return k end
-      local d = walkLine(me, s, px, py, pinst)
-      if d and d <= reach then return k end
-    end
-  end
-  return nil
-end
 
 -- the unit's stop for this solve (c.cst): its step to do nearest you among the stops, or added as one when the window
 -- left it out (a bound it crossed: it stays a candidate while you're on it)
@@ -1234,7 +1214,7 @@ function Next.HereBlock(list, planned, px, py, pinst, here)
     if isTrip(s) then break end
     if Next.KIND[s.k] and s.m and E.Status(j) == "todo" and near(s) then
       j0 = j0 or j; n = n + 1
-      if n >= need then Next.hereReach = reach; return j0 end -- (its reach: the block holds while you're on it, Next.block)
+      if n >= need then Next.hereReach = reach; return j0 end
     end
   end
   return nil
@@ -1419,14 +1399,11 @@ local function gatherWindow(c)
   if c.onTrip then
     local j0 = Next.rules.localBlock and Next.LocalBlock(list, planned, c.here[1])
     if j0 and Next.useClock and Next.RejoinLoses(list, planned, j0, { w = { px, py, pinst }, m = c.here[1], x = c.here[2], y = c.here[3] }) then j0 = nil end
-    -- (the block the card is on holds while you're on its work: Next.block)
-    if not j0 and Next.rules.localBlock then j0 = stickyBlock(c, true) end
     if j0 then from = j0; holdPlanned, holdAt = false, nil; Next.rejoin = { at = j0, trip = planned } end
   elseif px then
     Next.hereReach = nil
     local j0 = Next.rules.hereBlock and Next.HereBlock(list, planned, px, py, pinst, c.here)
     local reach = j0 and Next.hereReach
-    if not j0 and Next.rules.hereBlock then j0 = stickyBlock(c, false); reach = j0 and Next.block and Next.block.reach end
     -- (on a zone route the zone is the visit; on the plan, its visit to the zone you are in, away from its towns - the hub
     -- loop, the order of a town's stops, is the plan's to keep: Next.VisitNear's planVisit)
     if not j0 and Next.rules.visitNear and BeelineData and not (BeelineData.dungeon or BeelineData.special or BeelineData.branch) then
@@ -1958,7 +1935,8 @@ local function choosePick(c)
   -- out for one thing and came back for the rest, thin trips 92 -> 147)
   local townHere = pst and pst.w and pst.w[3] == pinst and pst.st and NPC_KIND[pst.st.k] and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= Next.SAME_PLACE ^ 2
   if C and (C.started or C.engaged) and cst and byStep[cst] and not (atStop and not C.engaged) and not townHere then
-    if pick and C.set[list[pick]] then
+    -- (a pick inside it, or another step of its quest: the same work in the headline - the solve's order there is free)
+    if pick and (C.set[list[pick]] or (C.lead.q and C.lead.q > 0 and list[pick].q == C.lead.q)) then
       inUnit = true
     else
       local was = P.first
@@ -1975,7 +1953,7 @@ local function choosePick(c)
           local to = list[pick or planned]
           Next.commitLeft = { at = to, from = C.lead, saves = gain, t = gclock() }
           commitWhy("left " .. nameOfStep(C.lead) .. " for " .. nameOfStep(to) .. ": it saves " .. math.floor(gain) .. " s over finishing it first")
-          Next.commit, Next.block = nil, nil
+          Next.commit = nil
         end
       end
     end
