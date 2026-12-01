@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.8.1 - 2026-12-01
+- Clients in other languages: no more squares in the text. The card, the route window, the options and the plans used a middle dot as a separator, and an ellipsis to shorten long objective lines; the default font on some clients has neither and drew a square. Beeline's own text is now plain: a hyphen and three dots. Thanks to Shenn1 for the report.
+- Card: "Do this step". While you look at another step (click it in the list or on the card), a button beside "Back to current step" makes it your current step: the card stays on it until it's done or you skip it, and nothing before it is skipped. It works for a step the card passed too (it thought you were past it, or you skipped it by mistake). A step the game has as done stays done, and the card says so. Undo takes it back. Thanks to numetalkid for asking.
+
 ## 3.8.0 - 2026-12-01
 - Option: Guide with Shortest Path Forever (Options > Map, off by default). If you use the Shortest Path Forever addon, it can lead you to each step on the card with its own routes: walks, flights, boats and portals, turn by turn. Beeline's arrow and its waypoint step aside while it guides, and come back when it stops or you turn the option off. A journey you start yourself comes first, and one you clear stays cleared until the card's step changes. Shortest Path Forever is a separate addon and isn't included: without it the option is greyed out and says what it needs. The idea and a first version came from gokberkgunes (pull request #2), thank you.
 - Plans: Mount Hyjal picked from Where to? now has the right Feathers in Flight: 9 feathers from the Hyjal Owl Nests by Malorne's Retreat, not 1 from the owls in the far east. The Mount Hyjal zone route was planned again on the current data (the Barkskin Burrow chain out, the crate chain, Kits and Cats and others in), and so were Silithus and Tanaris for the Horde. Every zone route is now the same in every plan of a faction.

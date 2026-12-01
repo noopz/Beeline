@@ -34,10 +34,10 @@ function Card.Describe(s)
         or ("use the " .. (s.itemName or "item") .. " (the icon above the card)")
     end
     -- one who walks a route (Patrol.lua): not at the pin, somewhere along the route the map draws
-    if detail and ns.Patrol and ns.Patrol.For(s) then detail = detail .. " · walks a route, see the map" end
+    if detail and ns.Patrol and ns.Patrol.For(s) then detail = detail .. " - walks a route, see the map" end
   elseif s.k == "obj" then
     -- who the item comes from (the plan's from: "Shadowforge mobs", a vendor, the pack it comes in) goes beside the quest:
-    -- "A Dwarf and His Tools · from Shadowforge mobs". The title then drops the mobs the planner listed in its words
+    -- "A Dwarf and His Tools - from Shadowforge mobs". The title then drops the mobs the planner listed in its words
     -- ("Collect 8 Tough Wolf Meat (Ragged Timber Wolf, Ragged Young Wolf)"), not where it is done ("(in Uldaman)")
     local text = s.text or "Objective"
     if s.from then text = text:gsub(" %((.-)%)$", function(inner) if not inner:find("^in ") then return "" end end) end
@@ -45,7 +45,7 @@ function Card.Describe(s)
     if not ns.ENGLISH then local o = ns.Engine.ObjectiveFor(s); if o and o.text ~= "" then text = ns.Util.Countless(o.text) end end
     title = Style.Hex(kind.color) .. text .. "|r"
     detail = qname and (qc .. qname .. "|r") or nil
-    if s.from then detail = (detail and (detail .. "  ·  ") or "") .. "from " .. s.from end
+    if s.from then detail = (detail and (detail .. " - ") or "") .. "from " .. s.from end
   elseif s.k == "fly" and s.boat then
     -- the planner names the town the boat docks at ("Boat to Auberdine"); dest is only the zone
     title = Style.Hex(kind.color) .. (s.text or ((kind.verb or "") .. " " .. (s.dest or ""))) .. "|r"

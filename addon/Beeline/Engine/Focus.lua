@@ -51,6 +51,8 @@ function Engine.ReadyNearby(px, py, pinst)
 end
 -- you picked it ("Do it now"): the card shows it until it's handed in (held like a ready hand-in the card picked)
 function Engine.FocusOn(i, why) if i then setFocus(i, why or "you chose it", "chosen") end end
+-- "Do this step" on a step you look at (Engine.DoThis): held until it's done or skipped, however far you are from it
+function Engine.FocusPicked(i) if i then Engine.focus = nil; setFocus(i, "you made it your step", "picked") end end
 
 -- can you do this step right now? A pick-up whose earlier chain quest isn't handed in yet isn't offered, and a
 -- hand-in needs the quest in your log
@@ -237,6 +239,7 @@ function Engine.UpdateFocus(px, py, pinst)
     local s = list[Engine.focus]
     local d = s and distTo(s, px, py, pinst)
     if s and Engine.Status(Engine.focus) == "todo" then
+      if Engine.focusWhy == "picked" then return end -- (you made it your step: Engine.DoThis)
       if not d or d <= (s.r or 40) + 80 then return end
       -- a finished quest's hand-in the card is taking you to: held while you head there (it was picked from up to
       -- READY_NEAR away), until it's handed in

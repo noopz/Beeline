@@ -849,7 +849,7 @@ ns.On("FR_LOADED", function() pcall(Next.LoadDismissed) end)
 --   at it (engaged): within its spread + COMMIT_ENGAGE, or your kills count for it. Another pick must save
 --     Next.COMMIT_SAVE, nothing is an interrupt (a hand-in at an NPC you pass: the ready-nearby line offers it), and
 --     you leave it COMMIT_LEAVE past its spread, for COMMIT_LEAVE_SECS.
--- Letting go for a saving says so on the card (Next.commitLeft: "Saves ~N min · <it> waits"). A trip on the card (fly,
+-- Letting go for a saving says so on the card (Next.commitLeft: "Saves ~N min - <it> waits"). A trip on the card (fly,
 -- hearth, boat) is a unit of its own; a step with no place is none. The block a step came from (Next.HereBlock,
 -- Next.LocalBlock) is not held past its own bounds: held, a block's far stops kept the simulated players from the plan's
 -- way (thin trips +7%, riding +2%) - only the step on the card is.
@@ -2304,7 +2304,7 @@ function Next.Reason(i)
   return REASON[kind]
 end
 
--- the card's short tag for a step picked out of plan order, and what it saves: "while you're here · saves ~3 min"
+-- the card's short tag for a step picked out of plan order, and what it saves: "while you're here - saves ~3 min"
 -- (the whole reason is its tooltip: Next.Reason)
 function Next.Tag(i)
   local st = seqStop(i)
@@ -2319,12 +2319,12 @@ function Next.Tag(i)
     local L = (UnitLevel and UnitLevel("player")) or 1
     local xp = s and s.q and ns.QuestXp and ns.QuestXp(s.q, L)
     if not xp and s and tonumber(s.level) and ns.Engine and ns.Engine.QuestXP then xp = ns.Engine.QuestXP(tonumber(s.level), L) end
-    if xp and xp >= 100 then tag = tag .. " · +" .. (xp >= 1000 and string.format("%.1fk", xp / 1000) or tostring(math.floor(xp))) .. " XP" end
+    if xp and xp >= 100 then tag = tag .. " - +" .. (xp >= 1000 and string.format("%.1fk", xp / 1000) or tostring(math.floor(xp))) .. " XP" end
     return tag
   end
   local saves = res.saves
   local min = saves and math.floor(saves / 60 + 0.5) or 0
-  if res.first and res.first.step == i and min >= 1 then tag = tag .. " · saves ~" .. min .. " min" end
+  if res.first and res.first.step == i and min >= 1 then tag = tag .. " - saves ~" .. min .. " min" end
   return tag
 end
 

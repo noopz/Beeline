@@ -1350,6 +1350,7 @@ local function statusRaw(i)
   if not s then return "done" end
   local id = key(i)
   if ns.char.manualDone[id] or ns.char.skipped[id] then return "done" end
+  local want = ns.char.want ~= nil and ns.char.want == id -- (the step you made yours: Engine.DoThis)
   -- (a pick-up you skipped on another route: the quest is skipped, whichever route shows it - Engine.Skip)
   if s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and not State.OnQuest(s.q) then return "done" end
   if s.q and ns.Nope(s.q) then return "done" end -- you said you're not doing this quest
@@ -1379,7 +1380,7 @@ local function statusRaw(i)
   if Engine.finishNow then
     -- (finishing your quests at 60: the objectives and hand-ins of the quests you hold, gray or behind you, nothing else)
     if not (s.q and s.q > 0 and s.k ~= "accept" and State.OnQuest(s.q)) then return "done" end
-  elseif Engine.Outlevelled(s) or Engine.Breadcrumbed(s) or Engine.Excluded(s) or (Engine.asTaken ~= s and Engine.BehindYou(s)) then return "done" end
+  elseif Engine.Breadcrumbed(s) or Engine.Excluded(s) or (not want and (Engine.Outlevelled(s) or (Engine.asTaken ~= s and Engine.BehindYou(s)))) then return "done" end
   -- its earlier chain quest you skipped or said you're not doing: the game never offers it, so none of its steps is
   -- left (the ones of a quest you have are yours to do)
   if s.q and s.q > 0 and not State.OnQuest(s.q) and not State.IsCompleted(s.q) and (Engine.ChainCut(s.q) or Engine.Unreachable(s.q)) then return "done" end
@@ -2487,7 +2488,7 @@ function Engine.Holding(anyStatus)
   local fi, why = Engine.focus, Engine.focusWhy
   -- (a progress hold counts from your last kill or loot for it, Engine.RecentProgress - not from the first, which set the
   -- focus: farming 12 Eldarath Relics, the card went to a hand-in 90 s after the first relic, drops still coming)
-  if not (fi and (why == "chosen" or (why == "progress" and (GetTime() - (Engine.focusAt or 0) < Engine.PROGRESS_HOLD or Engine.RecentProgress(fi))))) then return false end
+  if not (fi and (why == "chosen" or why == "picked" or (why == "progress" and (GetTime() - (Engine.focusAt or 0) < Engine.PROGRESS_HOLD or Engine.RecentProgress(fi))))) then return false end
   return anyStatus or Engine.Status(fi) == "todo"
 end
 -- the card lets go of a step your kills held (the hold ended, the step still to do): the why log says so - the card
@@ -2728,6 +2729,13 @@ function Engine.Undo()
   local h = table.remove(ns.char.history)
   if not h then ns.Print("nothing to undo."); return end
   for _, id in ipairs(h.ids) do Engine.Untick(id) end
+  if h.want then -- ("Do this step" undone: the step as it was, the card back to its own pick)
+    local w = h.want
+    ns.char.want, ns.char.skipped[w.id], ns.char.manualDone[w.id] = w.prev, w.skipped, w.done
+    if w.skipQ then ns.char.skipQ = ns.char.skipQ or {}; ns.char.skipQ[w.skipQ] = true end
+    if Engine.focusWhy == "picked" then Engine.focus = nil end
+    Engine.StateChanged()
+  end
   if h.skipQ and ns.char.skipQ then ns.char.skipQ[h.skipQ] = nil; Engine.StateChanged() end
   Engine.ResetFloor() -- (what you undid may be behind your place in the plan: it is yours again)
   for _, q in ipairs(h.nope or {}) do Engine.BringBack(q) end
@@ -2740,7 +2748,7 @@ function Engine.Undo()
   end
   if ns.ZoneCountsChanged then ns.ZoneCountsChanged() end -- (Where to?'s counts: what you undid counts again)
   Engine.Refresh()
-  ns.Print(h.kind == "skip" and "skip undone." or (h.kind == "nope" or h.kind == "notoffered") and "back on your route." or h.kind == "later" and "back on this trip." or "undone.")
+  ns.Print(h.kind == "skip" and "skip undone." or h.kind == "want" and "back to the card's own step." or (h.kind == "nope" or h.kind == "notoffered") and "back on your route." or h.kind == "later" and "back on this trip." or "undone.")
 end
 -- look at the previous step (view only; progress is unchanged)
 function Engine.Back()
@@ -2776,6 +2784,41 @@ function Engine.Jump(i)
   Engine.view = nil
   if ns.ZoneCountsChanged then ns.ZoneCountsChanged() end -- (Where to?'s counts: a skipped pick-up cuts its chain)
   Engine.Refresh()
+end
+
+-- "Do this step" (the card, while you look at a step): it becomes your step, and the card stays on it until it's done or
+-- you skip it - nothing between is skipped or ticked. One the card passed (your place went past it, it was below your
+-- level, you skipped or ticked it) is yours again: ns.char.want lifts those cuts for it (statusRaw). One the game has as
+-- done (picked up, handed in), or that can't be done yet (a level, its earlier quest), stays as it is and the card says
+-- so. Undo takes it back. -> true when it is your step now
+function Engine.DoThis(i)
+  if Engine.Busy() then
+    local s = steps()[i]
+    return Engine.WhenIdle(function() local j = s and planIndex().idx[s]; if j then Engine.DoThis(j) end end)
+  end
+  local s = steps()[i]
+  if not s then return false end
+  local id = key(i)
+  local sq = s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and s.q or nil -- (its pick-up skipped on every route)
+  local w = { prev = ns.char.want, id = id, skipped = ns.char.skipped[id], done = ns.char.manualDone[id], skipQ = sq }
+  ns.char.skipped[id], ns.char.manualDone[id] = nil, nil
+  if sq then ns.char.skipQ[sq] = nil end
+  ns.char.want = id
+  Engine.StateChanged()
+  local st = Engine.Status(i)
+  if st ~= "todo" and st ~= "full" then
+    local why = Engine.NotYet and Engine.NotYet(i)
+    ns.char.want, ns.char.skipped[id], ns.char.manualDone[id] = w.prev, w.skipped, w.done
+    if sq then ns.char.skipQ[sq] = true end
+    Engine.StateChanged()
+    ns.Print(st == "done" and "the game has that step done already." or why == "level" and "that step needs a higher level first." or "that step can't be done yet: what comes before it in the quest chain is first.")
+    return false
+  end
+  remember("want", {}); ns.char.history[#ns.char.history].want = w
+  Engine.view = nil
+  if ns.ZoneCountsChanged then ns.ZoneCountsChanged() end
+  Engine.FocusPicked(i) -- (refreshes)
+  return true
 end
 
 function Engine.Arrived(i)

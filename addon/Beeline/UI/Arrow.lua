@@ -103,7 +103,7 @@ local function build()
   f:SetScript("OnDragStart", function(self) if not ns.db.locked then self:StartMoving() end end)
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); Arrow.SavePos(); Arrow.ApplyPos() end)
   f:SetScript("OnMouseUp", function(_, btn) if btn == "RightButton" and target then Arrow.hiddenFor = BeelineData and BeelineData.steps[target.index]; f:Hide(); if ns.Why then ns.Why("arrow", "hidden: you right-clicked it (comes back on the next step)") end end end)
-  f:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(target and target.label or "", 1, 1, 1, 1, true); GameTooltip:AddLine("Drag to move · right-click to hide for this step", 0.6, 0.65, 0.72); GameTooltip:Show() end)
+  f:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(target and target.label or "", 1, 1, 1, 1, true); GameTooltip:AddLine("Drag to move - right-click to hide for this step", 0.6, 0.65, 0.72); GameTooltip:Show() end)
   f:SetScript("OnLeave", GameTooltip_Hide)
 
   f.glow = f:CreateTexture(nil, "BACKGROUND"); f.glow:SetTexture(Style.MEDIA .. "glow"); f.glow:SetSize(110, 110); f.glow:SetPoint("CENTER", 0, 10); f.glow:SetVertexColor(0, 0, 0, 0.45)

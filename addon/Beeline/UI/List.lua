@@ -133,7 +133,7 @@ local function row(k)
   r:SetScript("OnClick", function(self, btn) ns.Engine.Look(self.index, btn) end)
   r:SetScript("OnEnter", function(self)
     if not self.index then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText("Click to look · Right-click: map · Shift-click to jump here", 1, 1, 1)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText("Click to look - Right-click: map - Shift-click to jump here", 1, 1, 1)
     -- why not this one next? what the live solver says doing it first would cost
     local why = ns.Next and ns.Next.WhyNot and ns.Next.WhyNot(self.index)
     if why then GameTooltip:AddLine(why, 0.56, 0.6, 0.68, true) end
@@ -248,7 +248,7 @@ function List.DrawHeader(data)
       if legs[#legs] ~= name then legs[#legs + 1] = name end -- (two spellings of one zone side by side read as one)
     end
     if #legs == 0 then
-      for z in (m.legs or data.title or ""):gmatch("[^>·]+") do z = z:gsub("^%s+", ""):gsub("%s+$", ""); if z ~= "" and legs[#legs] ~= z then legs[#legs + 1] = z end end
+      for z in ns.Util.Legs(m.legs or data.title):gmatch("[^>]+") do z = z:gsub("^%s+", ""):gsub("%s+$", ""); if z ~= "" and legs[#legs] ~= z then legs[#legs + 1] = z end end
     end
     -- (a stop in a capital on the way is not a zone you go to)
     do local kept = {}; for _, z in ipairs(legs) do if not (ns.IsCapital and ns.IsCapital(z)) and kept[#kept] ~= z then kept[#kept + 1] = z end end; if #kept > 0 then legs = kept end end

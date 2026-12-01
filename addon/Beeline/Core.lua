@@ -564,7 +564,7 @@ SlashCmdList.BEELINE = function(msg)
   elseif msg == "nav" or msg == "pins" then for _, l in ipairs(ns.Nav.Report()) do ns.Print(l) end
   elseif msg == "perf" then
     local p = ns.Perf()
-    ns.Print(string.format("memory %s  ·  refresh %.2f ms  ·  progress %.2f ms  ·  %d routes, %d unpacked", p.memoryKB and string.format("%.1f MB", p.memoryKB / 1024) or "?", p.refreshMs or 0, p.progressMs or 0, p.routes, p.unpacked))
+    ns.Print(string.format("memory %s - refresh %.2f ms - progress %.2f ms - %d routes, %d unpacked", p.memoryKB and string.format("%.1f MB", p.memoryKB / 1024) or "?", p.refreshMs or 0, p.progressMs or 0, p.routes, p.unpacked))
   elseif msg == "trails" then
     local n, per = ns.Trails.Count(); local bits = {}
     for k, v in pairs(per) do bits[#bits + 1] = k .. " " .. v end
@@ -584,7 +584,7 @@ SlashCmdList.BEELINE = function(msg)
   elseif msg == "snapshot" then ns.State.Snapshot("manual"); ns.Print("snapshot saved - written to disk on /reload or logout.")
   elseif msg == "options" or msg == "config" then ns.Fire("FR_OPEN_OPTIONS")
   else
-    ns.Print("/bee - card · /bee list - your route · /bee home - home base (pick a zone) · /bee dungeons · /bee class · /bee attune · /bee items - side trips · /bee logcheck - what to abandon · /bee rejoin - pick the built-in plan up at your level · /bee report - copy a bug report · /bee news - what changed · /bee log - recent errors · /bee nav - where the game says you, the step and the minimap are · /bee skip · /bee back · /bee undo · /bee lock · /bee arrow · /bee demo · /bee skin · /bee options")
+    ns.Print("/bee - card - /bee list - your route - /bee home - home base (pick a zone) - /bee dungeons - /bee class - /bee attune - /bee items - side trips - /bee logcheck - what to abandon - /bee rejoin - pick the built-in plan up at your level - /bee report - copy a bug report - /bee news - what changed - /bee log - recent errors - /bee nav - where the game says you, the step and the minimap are - /bee skip - /bee back - /bee undo - /bee lock - /bee arrow - /bee demo - /bee skin - /bee options")
   end
 end
 -- /fr (ForeverRoute's old command) still works, with a one-time note, unless another addon has it: then it's theirs.

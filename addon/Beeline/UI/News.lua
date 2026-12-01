@@ -1,4 +1,4 @@
--- What's new: after an update, a slim bar under the card ("Beeline updated to 1.2.2 · What's new · x"), once per
+-- What's new: after an update, a slim bar under the card ("Beeline updated to 1.2.2 - What's new - x"), once per
 -- version; What's new opens the changelog lines since the version you last had. /bee news brings it back any time.
 -- The text is News.lua, generated from CHANGELOG.md (tools/gen-news.js). A first install gets no bar: nothing is new
 -- to you yet.

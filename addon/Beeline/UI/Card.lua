@@ -204,7 +204,7 @@ local function fillChoice()
     r.lvl:SetText(z.xpLeft and z.xpLeft > 0 and P and P.ReachText and P.ReachText(z.xpLeft) or "")
     local away = z.tripSecs and P and P.Away and P.Away(z.tripSecs) or nil
     local reason = z.continues and ("continues " .. z.continues) or (z.handIns and z.handIns > 0 and (z.handIns .. " hand-in" .. (z.handIns == 1 and "" or "s") .. " waiting")) or nil
-    r.next:SetText((away and reason) and (away .. " · " .. reason) or away or reason or "")
+    r.next:SetText((away and reason) and (away .. " - " .. reason) or away or reason or "")
     local c = z.best and C.good or C.dim
     r.edge:SetVertexColor(c[1], c[2], c[3], z.best and 0.9 or 0.3)
     Style.SetRowBg(r.bgParts, 0.04)
@@ -262,7 +262,7 @@ function Card.FillDungeon(name, id, bar, look)
   for _, q in ipairs(st.quests) do if not q.ready then left = left + 1 end end
   if #st.quests == 0 then cur.detail:SetText("Nothing in your quest log is done in here")
   elseif left == 0 then cur.detail:SetText(string.format("All %d quest%s for here done", #st.quests, #st.quests == 1 and "" or "s"))
-  else cur.detail:SetText(string.format("%d quest%s to do in here%s", left, left == 1 and "" or "s", #st.quests > left and string.format("  ·  %d done", #st.quests - left) or "")) end
+  else cur.detail:SetText(string.format("%d quest%s to do in here%s", left, left == 1 and "" or "s", #st.quests > left and string.format(" - %d done", #st.quests - left) or "")) end
   cur.dist:SetText("")
   local lines, over = {}, {}
   local function head(text)
@@ -461,12 +461,12 @@ function Card.Fill()
     detail = Card.TripGoal(s, headLegs, head)
     -- (to a flight master or flying from one: the headline names the flight path, who stands there goes under it, small)
     -- the headline is the town, the flight map's name ("Fly to Aerie Peak"); under it, small, its zone and who:
-    -- "The Hinterlands · from Stormwind (Dungar Longdrink)"
+    -- "The Hinterlands - from Stormwind (Dungar Longdrink)"
     local l1 = headLegs[1]
     local sub = {}
     if l1.zone then sub[#sub + 1] = l1.zone end
     if l1.npc then sub[#sub + 1] = (l1.how == "fly" and l1.from) and ("from " .. l1.from .. " (" .. l1.npc .. ")") or (l1.npc .. ", flight master") end
-    if #sub > 0 then detail = "|cff8e99ad" .. table.concat(sub, " · ") .. "|r" .. (detail and ("\n" .. detail) or "") end
+    if #sub > 0 then detail = "|cff8e99ad" .. table.concat(sub, " - ") .. "|r" .. (detail and ("\n" .. detail) or "") end
   end
   look(kind.color, kind.icon, kind)
   local status = ns.Engine.Status(i)
@@ -482,14 +482,14 @@ function Card.Fill()
   do local sc = section(i); if s.zone and not headTrip and not (sc and sc.zone == s.zone) then bits[#bits + 1] = Style.ShortZone(ns.Util.ZoneShown(s.m, s.zone)) end end
   -- (an unknown step's spot is only its place in the order: no coordinates, no map button)
   -- ("67, 24" never breaks inside: a no-break space - the game wraps at spaces, and since Later widened the tool row a
-  -- pick-up's "from Yorba Screwspigot  ·  67, 24" broke before the 24)
+  -- pick-up's "from Yorba Screwspigot - 67, 24" broke before the 24)
   if s.x and s.y and not s.unknown and not headTrip then bits[#bits + 1] = string.format("|cff8e99ad%.0f,\194\160%.0f|r", s.x * 100, s.y * 100) end
   -- the walking path knows the floor heights: say when the stop is upstairs (a tower top) or below (a cellar, a cave)
   -- (only indoors - outdoors a height difference is a hill, the same rule as the arrow)
   if s.z and s.z0 and math.abs(s.z - s.z0) >= 6 and ns.Arrow and ns.Arrow.Indoors and ns.Arrow.Indoors() then
     bits[#bits + 1] = string.format("|cff8fd3ff%s %d yd|r", s.z > s.z0 and "up" or "down", math.floor(math.abs(s.z - s.z0) + 0.5))
   end
-  cur.detail:SetText(table.concat(bits, "  ·  "))
+  cur.detail:SetText(table.concat(bits, " - "))
   cur.map:SetShown((s.m and s.x and not s.unknown) or s.k == "fly" or false)
   cur.nope:SetShown((s.q and s.q > 0 and not ns.Engine.view) and true or false)
   -- (the plan's own step only for a no-progress quest from a visit you are past: Next.CanDismiss)
@@ -769,13 +769,13 @@ function Card.UpdateProgress()
   -- progress through this zone (a fresh plan doesn't reset it to nothing; the whole plan is in /bee list)
   local done, total, zone = ns.Engine.LegProgress()
   local d = BeelineData
-  if not (d and d.dungeon) then zone = nil end -- (the header line names it: "Leveling · Azshara"; a trip's names the trip)
+  if not (d and d.dungeon) then zone = nil end -- (the header line names it: "Leveling - Azshara"; a trip's names the trip)
   f.count:SetText(total > 0 and string.format("%s%d/%d", zone and (Style.ShortZone(zone) .. "  ") or "", done, total) or "")
   f.progFill:SetWidth(math.max(0.001, (f.prog:GetWidth() or 0) * (total > 0 and done / total or 0)))
 end
 
 
--- the top line: the route you are on (Rail.HeaderText: "Leveling · Azshara", on a side trip the trip's name)
+-- the top line: the route you are on (Rail.HeaderText: "Leveling - Azshara", on a side trip the trip's name)
 function Card.Header()
   local i = ns.Engine.Shown()
   local sec = i and section(i)

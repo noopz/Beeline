@@ -58,7 +58,7 @@ function Pins.Tip(i, n)
   if s.note then lines[#lines + 1] = { ns.Card.Note and ns.Card.Note(s) or s.note, 1, 0.6, 0.3 } end
   if notYet then lines[#lines + 1] = { notYet, 1, 0.82, 0.36 } end
   -- jumping to a stop that isn't open would skip the very step that opens it: only looking is offered
-  lines[#lines + 1] = { (notYet and n and n > 1) and "Click to look" or "Click to look · Shift-click to jump here", 0.5, 0.55, 0.62 }
+  lines[#lines + 1] = { (notYet and n and n > 1) and "Click to look" or "Click to look - Shift-click to jump here", 0.5, 0.55, 0.62 }
   return lines
 end
 -- How a pin looks. World map: the card's step is the pin shape with a dark edge; the next stops are small round

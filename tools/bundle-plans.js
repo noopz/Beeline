@@ -114,7 +114,7 @@ for (const [side, plans] of Object.entries(sides)) {
     '## Dependencies: Beeline',
     '## Group: Beeline',
     '## LoadOnDemand: 1',
-    '## Version: ' + (stamps[0] ? stamps[0].split(' · ')[0] : 'plans'),
+    '## Version: ' + (stamps[0] ? stamps[0].split(' - ')[0] : 'plans'),
     // (when this build was made: the addon's /bee report keeps only the errors seen since - UI/Report.lua BuiltAt)
     '## X-Built: ' + (+process.env.FR_BUILT || Math.floor(Date.now() / 1000)),
     '', 'Plans.lua', ''].join('\n'));

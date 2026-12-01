@@ -220,7 +220,7 @@ function Rail.Update()
   Rail.Lit()
 end
 
--- the card's top line: the route you are on - "Leveling · Azshara" in gold (a zone you picked: "Home base · Westfall"),
+-- the card's top line: the route you are on - "Leveling - Azshara" in gold (a zone you picked: "Home base - Westfall"),
 -- on a side trip the trip's name in its kind's colour
 Rail.KIND_COLOR = { dungeon = "mob", key = "mob", class = "good", attune = "gold", reward = "lilac" } -- (Style.C tokens)
 function Rail.HeaderText(zone)
@@ -233,5 +233,5 @@ function Rail.HeaderText(zone)
     return Style.Hex(C[Rail.KIND_COLOR[kind] or "gold"] or C.gold) .. name .. "|r"
   end
   local what = d.zoneRoute and "Home base" or "Leveling"
-  return Style.Hex(C.gold) .. what .. (zone and (" · " .. Style.ShortZone(zone)) or "") .. "|r"
+  return Style.Hex(C.gold) .. what .. (zone and (" - " .. Style.ShortZone(zone)) or "") .. "|r"
 end

@@ -385,7 +385,7 @@ function BUILD.news(p)
       local r, state = row(k), open[k] or 0
       local items = e.items or {}
       r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -y); r:Show()
-      r.head:SetText(e.version .. "  |cff8a93a6" .. fmtDate(e.date) .. "  ·  " .. #items .. (#items == 1 and " change" or " changes") .. "|r")
+      r.head:SetText(e.version .. "  |cff8a93a6" .. fmtDate(e.date) .. " - " .. #items .. (#items == 1 and " change" or " changes") .. "|r")
       local seen = Options.unreadFrom
       local new = seen ~= false and (seen == nil and k == 1 or (seen and ns.News and ns.News.Newer(e.version, seen)))
       mark(r, new and true or false)
@@ -451,7 +451,7 @@ function BUILD.help(p)
   note(p, "Settings are shared by your characters. Skips are per character.", 10, C.dim)
   header(p, "Credits")
   -- the attribution the license asks every copy and adaptation to keep (NOTICE)
-  note(p, "Beeline by noopz  ·  github.com/noopz/Beeline  ·  CC BY-NC-SA 4.0, not for sale", 10)
+  note(p, "Beeline by noopz - github.com/noopz/Beeline - CC BY-NC-SA 4.0, not for sale", 10)
 end
 
 -- ---------------------------------------------------------------- the window

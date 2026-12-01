@@ -153,10 +153,10 @@ function Dungeons.Draw(view)
     c.name:SetWidth(math.max(40, math.min(c.name:GetStringWidth() or 0, room)))
     local need = tonumber(r.needsLevel) or 0
     local lvlText = string.format("Quests around level %s", r.questLevel or "?")
-    if need > myLevel then lvlText = lvlText .. "  ·  |cffff8c4dsome need level " .. need .. "|r" end
-    c.lvl:SetText(lvlText .. string.format("  ·  %d of %d quest%s left", total - done, total, total == 1 and "" or "s") .. (inLog > 0 and string.format(", %d in your log", inLog) or "") .. ((tonumber(r.xp) or 0) > 0 and string.format("  ·  |cffffd25a%.1fk XP|r", r.xp / 1000) or ""))
+    if need > myLevel then lvlText = lvlText .. " - |cffff8c4dsome need level " .. need .. "|r" end
+    c.lvl:SetText(lvlText .. string.format(" - %d of %d quest%s left", total - done, total, total == 1 and "" or "s") .. (inLog > 0 and string.format(", %d in your log", inLog) or "") .. ((tonumber(r.xp) or 0) > 0 and string.format(" - |cffffd25a%.1fk XP|r", r.xp / 1000) or ""))
     if r.special then
-      c.lvl:SetText(string.format("Can start at level %s  ·  %d quest%s", r.needsLevel or "?", total, total == 1 and "" or "s") .. (done > 0 and string.format(" (%d done)", done) or "") .. (inLog > 0 and string.format(", %d in your log", inLog) or ""))
+      c.lvl:SetText(string.format("Can start at level %s - %d quest%s", r.needsLevel or "?", total, total == 1 and "" or "s") .. (done > 0 and string.format(" (%d done)", done) or "") .. (inLog > 0 and string.format(", %d in your log", inLog) or ""))
       c.quests:SetText((r.why or "") .. "\n|cff8a93a6" .. ((r.meta and r.meta.legs) or "") .. "|r")
     else
     c.quests:SetText("For the dungeon: " .. (r.quests or "") .. ((r.chainCount or 0) > 0 and string.format("  |cff8a93a6+ %d chain quest%s that unlock them|r", r.chainCount, r.chainCount == 1 and "" or "s") or "")

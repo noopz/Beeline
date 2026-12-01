@@ -645,7 +645,7 @@ function Ready.Go(o)
   E.ResetFloor(); E.StateChanged()
   if ns.ZoneCountsChanged then ns.ZoneCountsChanged() end
   if ns.Why then ns.Why("join", string.format("to %s now at %.1f: the plan goes on from its visit there, step %d (~%d XP there, %d to 60)", o.zone, Ready.LevelNow(), o.at, o.xp, o.need)) end
-  ns.Print("off to " .. o.zone .. " — the best way to 60 from here.")
+  ns.Print("off to " .. o.zone .. " - the best way to 60 from here.")
   E.Refresh()
 end
 -- Stay: your place in the plan as it was before the switch; quiet until your next level, then the switch comes again

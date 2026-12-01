@@ -44,6 +44,9 @@ function Card.BuildFooter(frame)
   f.undo = Style.IconButton(f, "btn-undo", 20, function() ns.Engine.Undo() end, "Undo the last skip / done")
   f.undo:HookScript("OnEnter", function() Card.Hover(true) end); f.undo:HookScript("OnLeave", function() Card.Hover(false) end); f.undo:Hide()
   f.ret = Style.Button(f, "Back to current step", 140, 18, function() ns.Engine.view = nil; ns.Fire("FR_STEP", ns.Engine.Shown()) end)
+  -- the step you look at becomes your step (Engine.DoThis): the card stays on it until it's done or skipped
+  f.doThis = Style.Button(f, "Do this step", 100, 18, function() local v = ns.Engine.view; if v then ns.Engine.DoThis(v) end end,
+    "Make this your current step. The card stays on it until it's done or you skip it - nothing else is skipped. Undo takes it back.")
   -- level 60: the route is done (Engine.Capped). This finishes the quests you hold - their objectives and hand-ins, nothing
   -- new - and a second click ("Back to level 60") goes back to the level 60 card (Engine.SetFinishing)
   f.finish = Style.Button(f, "Finish my quests", 130, 18, function() ns.Engine.SetFinishing(not ns.Engine.Finishing()) end,
@@ -246,7 +249,12 @@ function Card.LayoutFooter(top)
   end
   local viewing = ns.Engine.view ~= nil
   f.ret:SetShown(viewing)
-  if viewing then f.ret:ClearAllPoints(); f.ret:SetPoint("TOPLEFT", Card.LPAD, -top); top = top + 24 end
+  f.doThis:SetShown(viewing)
+  if viewing then
+    f.ret:ClearAllPoints(); f.ret:SetPoint("TOPLEFT", Card.LPAD, -top)
+    f.doThis:ClearAllPoints(); f.doThis:SetPoint("LEFT", f.ret, "RIGHT", 6, 0)
+    top = top + 24
+  end
   -- level 60: "Finish my quests" on the celebration, "Stop finishing quests" while you finish them (Engine.SetFinishing)
   local fin = ns.Engine.Finishing()
   local showFin = not viewing and (cur.celebrate or fin) and true or false

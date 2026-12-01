@@ -88,7 +88,7 @@ end
 
 local function legsOf(r)
   local out = {}
-  for z in ((r.meta and r.meta.legs) or r.title or ""):gmatch("[^>·]+") do
+  for z in ns.Util.Legs((r.meta and r.meta.legs) or r.title):gmatch("[^>]+") do
     z = Style.ShortZone((z:gsub("^%s+", ""):gsub("%s+$", "")))
     if z ~= "" and out[#out] ~= z then out[#out + 1] = z end
   end
@@ -280,9 +280,9 @@ local function layoutZones(st)
     if z.xpLeft and z.xpLeft > 0 then
       -- (and the level that gets you to: "to 36.4" says at once whether the zone gets you your next level)
       local reach = Paths.ReachText(z.xpLeft)
-      right = "~" .. Paths.Short(z.xpLeft) .. " XP" .. (reach and ("  ·  " .. reach) or "")
+      right = "~" .. Paths.Short(z.xpLeft) .. " XP" .. (reach and (" - " .. reach) or "")
       -- (and how far: the trip there, once the background has priced it)
-      if z.tripSecs and not z.here then right = right .. "  ·  " .. Paths.Away(z.tripSecs) end
+      if z.tripSecs and not z.here then right = right .. " - " .. Paths.Away(z.tripSecs) end
     end
     b.right:SetText(right)
     -- the pill says what it is; the reason follows it
@@ -307,7 +307,7 @@ local function layoutZones(st)
     if pill then b.why:SetPoint("LEFT", b.pill, "RIGHT", 8, 0) else b.why:SetPoint("TOPLEFT", 12, -23) end
     b.why:SetPoint("RIGHT", b, "RIGHT", -10, 0)
     while #why > 2 do table.remove(why) end -- (a third was cut off at the row's edge)
-    b.why:SetText(table.concat(why, "  ·  "))
+    b.why:SetText(table.concat(why, " - "))
     paintRow(b)
     b:ClearAllPoints(); b:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -y); b:Show()
     y = y + ROW_H + ROW_GAP
@@ -334,7 +334,7 @@ local function layoutPaths(st, y0)
     if r.story then stats[#stats + 1] = r.story .. " story quests" end
     if r.revisits then stats[#stats + 1] = r.revisits == 0 and "no backtracking" or (r.revisits .. " revisit" .. (r.revisits == 1 and "" or "s")) end
     if r.requested then stats[#stats + 1] = "starts in " .. Style.ShortZone(r.requested) end
-    c.stats:SetText(table.concat(stats, "  ·  "))
+    c.stats:SetText(table.concat(stats, " - "))
     c.go.label:SetText(c.isCur and "Following" or "Follow"); c.go:SetEnabled(not c.isCur)
     paintCard(c)
     c:ClearAllPoints(); c:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -y); c:Show()
@@ -359,7 +359,7 @@ end
 function Paths.Draw()
   if not (f and ns.Window.IsShown("zones")) then return end
   local st = Paths.State()
-  ns.Window.SetIntro(string.format("Level %d", st.level) .. (function() local m, h = UnitXPMax and UnitXPMax("player") or 0, UnitXP and UnitXP("player") or 0; return m > 0 and ("  ·  " .. Paths.Short(m - h) .. " XP to " .. (st.level + 1)) or "" end)() .. "  ·  pick a zone as your home base")
+  ns.Window.SetIntro(string.format("Level %d", st.level) .. (function() local m, h = UnitXPMax and UnitXPMax("player") or 0, UnitXP and UnitXP("player") or 0; return m > 0 and (" - " .. Paths.Short(m - h) .. " XP to " .. (st.level + 1)) or "" end)() .. " - pick a zone as your home base")
   for _, b in pairs(rows) do b:Hide() end
   for _, c in pairs(cards) do c:Hide() end
   if f.others then f.others:Hide() end

@@ -129,6 +129,11 @@ end
 
 function ns.Nope(q) return q and ns.char and ns.char.nope and ns.char.nope[q] end
 
+-- a route title or its legs ("Durotar > The Barrens", "Darkshore - Ashenvale"; a title saved before 3.8.1 has a
+-- middle dot) -> the zones split by ">": gmatch("[^>]+") over it
+function Util.Legs(t)
+  return (tostring(t or ""):gsub("\194\183", ">"):gsub(" %- ", ">"))
+end
 function Util.Plain(v)
   if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
   return v

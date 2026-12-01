@@ -150,7 +150,7 @@ local NO_NUMBER = { ["while you're here"] = true, ["saves a trip back"] = true, 
 local function pickWhy(i)
   local tag = ns.Next and ns.Next.Enabled and ns.Next.Enabled() and ns.Next.Tag and ns.Next.Tag(i)
   if not tag then return nil end
-  local base = (tag:match("^(.-)%s*·") or tag):gsub("%s+$", "")
+  local base = (tag:match("^(.-) %- ") or tag):gsub("%s+$", "")
   local min = tonumber(tag:match("saves ~(%d+) min"))
   local xp = tag:match("%+(%S+) XP")
   local why = PICK[base] or PICK["on the way"]
@@ -169,10 +169,10 @@ Explain.LINE_MAX = 68
 local function short(t, n) t = tostring(t or ""); if #t <= n then return t end return (t:sub(1, n - 3):gsub("%s+%S*$", "")) .. "..." end
 local function zoneOf(t) return t and (t.zone or (t.m and ns.Util and ns.Util.MapName and ns.Util.MapName(t.m))) or nil end
 local function nameOf(t) return t and (t.name or t.dest or t.text or t.npc) or "your plan's step" end
--- the line, shortened to fit: its " · ..." tail goes first, then the words
+-- the line, shortened to fit: its " - ..." tail goes first, then the words
 local function fit(t)
   if not t or #t <= Explain.LINE_MAX then return t end
-  local head = t:match("^(.-) · ") or t
+  local head = t:match("^(.-) %- ") or t
   return #head <= Explain.LINE_MAX and head or short(head, Explain.LINE_MAX)
 end
 -- the step a plan step's g connects to (by its id, after it in the route)
@@ -180,7 +180,7 @@ local function gTarget(i, g)
   local list = steps()
   for j = i + 1, #list do local t = list[j]; if t.id == g.to and not t.inserted then return t, j end end
 end
-local function saves(secs) return (tonumber(secs) or 0) >= 60 and (" · saves ~" .. minutes(secs) .. " min") or "" end
+local function saves(secs) return (tonumber(secs) or 0) >= 60 and (" - saves ~" .. minutes(secs) .. " min") or "" end
 
 -- the plan's own odd step: its g -> short, why, fact
 local function planGround(i)
@@ -210,7 +210,7 @@ local function planGround(i)
       "Done here on your way to " .. z .. ".",
       string.format("Now: ~%d min off your way. A trip back for it later: ~%d min.", math.max(0, minutes(tonumber(s.dd) or 0)), minutes(sec + (tonumber(s.dd) or 0)))
   elseif g.k == "hearth" and sec >= 60 then
-    return (n > 0 and (n .. (n == 1 and " hand-in" or " hand-ins") .. " there · ") or "") .. "~" .. minutes(sec) .. " min quicker than the trip",
+    return (n > 0 and (n .. (n == 1 and " hand-in" or " hand-ins") .. " there - ") or "") .. "~" .. minutes(sec) .. " min quicker than the trip",
       "Your hearthstone takes you " .. (z ~= "" and ("to " .. z) or "back") .. (n > 0 and (" for " .. n .. (n == 1 and " hand-in" or " hand-ins")) or "") .. ".",
       string.format("The hearth: ~%d min sooner there than the trip.", minutes(sec))
   elseif g.k == "bind" and lv then
@@ -283,7 +283,7 @@ local function leftGround(i)
   local s = steps()[i]
   if not (L and s and L.at == s and (L.saves or 0) >= 60 and GetTime and GetTime() - (L.t or 0) <= Explain.LEFT_FOR) then return nil end
   local m = minutes(L.saves)
-  return "Saves ~" .. m .. " min · " .. short(nameOf(L.from), 26) .. " waits",
+  return "Saves ~" .. m .. " min - " .. short(nameOf(L.from), 26) .. " waits",
     "~" .. m .. " min quicker this way. " .. nameOf(L.from) .. " comes after.", nil
 end
 -- the card's one grounded line for step i (plain text, Explain.LINE_MAX at most), or nil

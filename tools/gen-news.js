@@ -16,7 +16,9 @@ for (const part of md.split(/^## /m).slice(1)) {
   versions.push({ version: m[1], date: m[2] || '', items });
   if (versions.length >= +n) break;
 }
-const L = (s) => JSON.stringify(s);
+// (plain ASCII in the game: some languages' fonts have no middle dot, ellipsis, long dash or curly quote - tools/test-ascii.js)
+const ascii = (t) => t.replace(/ *\u00b7 */g, ' - ').replace(/\u2026/g, '...').replace(/[\u2013\u2014]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2192/g, '->').replace(/\u00d7/g, 'x').replace(/\u2265/g, '>=').replace(/\u2264/g, '<=').replace(/\u2248/g, '~').replace(/[^\x00-\x7f]/g, '?');
+const L = (s) => JSON.stringify(ascii(s));
 const lines = ['-- Generated from CHANGELOG.md by tools/gen-news.js. Edit CHANGELOG.md, not this file.', 'local _, ns = ...', 'ns.NEWS = {'];
 for (const v of versions) lines.push(`  { version = ${L(v.version)}, date = ${L(v.date)}, items = { ${v.items.map(L).join(', ')} } },`);
 lines.push('}', '');
