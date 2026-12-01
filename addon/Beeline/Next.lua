@@ -2466,3 +2466,17 @@ function Next.WhyNot(i)
   if min < 1 then return "Next instead: about the same - less than a minute in it." end
   return string.format("Next instead: about %d min longer on the way from here.", min)
 end
+-- a step whose spot moved (the game's quest marker: Spots.lua): what was priced from its old spot goes, and the card's
+-- unit of work is drawn again round its new spot (its place and spread were taken from the old one)
+function Next.ForgetSpot(s)
+  if not s then return end
+  tripMemo[s] = nil; for _, row in pairs(tripMemo) do row[s] = nil end
+  zoneMemo[s] = nil; for _, row in pairs(zoneMemo) do row[s] = nil end
+  deferMemo[s], travelMemo[s], groundMemo[s] = nil, nil, nil
+  local C = Next.commit
+  if C and C.set and C.set[s] then
+    Next.commit = nil
+    local E = ns.Engine
+    if E and E.CardAt then pcall(Next.CommitShown, E.CardAt()) end
+  end
+end

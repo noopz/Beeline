@@ -7,6 +7,8 @@
 --   incidents moments that suggest the route was wrong: a step you ticked or skipped by hand, the card landing on
 --             another step after a reload, the arrow pointing at a different step than the card. Each with the context
 --             to replay it; the companion turns new ones into tests and a report
+--   poi       the game's own quest markers where they are far from the plan's spot (Spots.lua): kept with or without
+--             the companion, for the planner (tools/learn-poi.js)
 -- Everything is pcall-guarded and skips Forever's secret values: learning must never break the game.
 local _, ns = ...
 local pcall = ns.PCall or pcall -- (a job never pauses under it: Core.lua)
@@ -164,6 +166,40 @@ function Learn.ScanTick()
   end
 end
 ns.On("FR_LOADED", guard(function() C_Timer.After(20, function() ns.NewTicker(1, guard(function() Learn.ScanTick() end)) end) end))
+
+-- ---------- the game's quest markers ----------
+-- Where the game marks a quest's objectives (its quest POI on the map) when that is far from the plan's spot for them
+-- (Spots.lua moves the step there). Kept for the planner, which can take objective spots from it
+-- (tools/learn-poi.js): BeelineDB.learn.poi[questID] = { { m, x, y, lvl (your level when seen), t (when), px, py (the
+-- plan's spot) }, ... }. Recorded without the companion (the planner reads the save itself), local only.
+-- Small: up to MAX_POI_SPOTS per quest (a marker that moves as objectives get done), MAX_POI quests (the oldest go).
+Learn.MAX_POI, Learn.MAX_POI_SPOTS = 200, 4
+local function r4(v) return math.floor(v * 10000 + 0.5) / 10000 end
+function Learn.NotePoi(q, m, x, y, px, py)
+  local ok, err = pcall(function()
+    if not (type(q) == "number" and type(m) == "number" and type(x) == "number" and type(y) == "number") then return end
+    local P = Sub(store(), "poi")
+    local L = P[q]
+    local now = time()
+    if type(L) ~= "table" then L = {}; P[q] = L end
+    for _, e in ipairs(L) do
+      -- (the same marker again, give or take: when it was last seen)
+      if e.m == m and math.abs((e.x or 9) - x) < 0.01 and math.abs((e.y or 9) - y) < 0.01 then e.t = now; return end
+    end
+    L[#L + 1] = { m = m, x = r4(x), y = r4(y), lvl = UnitLevel and UnitLevel("player") or nil, t = now, px = px and r4(px) or nil, py = py and r4(py) or nil }
+    while #L > Learn.MAX_POI_SPOTS do table.remove(L, 1) end
+    -- (over the cap: the quest seen longest ago goes)
+    local n, oldQ, oldT = 0, nil, nil
+    for id, l in pairs(P) do
+      n = n + 1
+      local t = 0
+      if type(l) == "table" then for _, e in ipairs(l) do if (e.t or 0) > t then t = e.t or 0 end end end
+      if id ~= q and (not oldT or t < oldT) then oldQ, oldT = id, t end
+    end
+    if n > Learn.MAX_POI and oldQ then P[oldQ] = nil end
+  end)
+  if not ok and ns.LogError then pcall(ns.LogError, "learn", err) end
+end
 
 -- ---------- incidents ----------
 function Learn.Incident(kind, i, extra)

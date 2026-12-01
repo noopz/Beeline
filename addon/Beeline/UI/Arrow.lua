@@ -526,17 +526,15 @@ end
 
 -- The game's own marker for a quest on the map you are on (C_QuestLog.GetQuestsOnMap: the quest POIs its tracker and
 -- world map show), as a stand-in step for one whose spot the quest data lacks. nil when the game marks nothing here.
+-- (the marker is read where every other step's is: Spots.Marker - a step with a spot of its own is moved onto the
+-- game's marker there, Spots.lua)
 function Arrow.GameSpot(s)
-  if not (s and s.q and C_QuestLog and type(C_QuestLog.GetQuestsOnMap) == "function" and C_Map and C_Map.GetBestMapForUnit) then return nil end
+  if not (s and s.q and C_Map and C_Map.GetBestMapForUnit and ns.Spots) then return nil end
   local map = C_Map.GetBestMapForUnit("player")
   if type(map) ~= "number" then return nil end
-  local ok, list = pcall(C_QuestLog.GetQuestsOnMap, map)
-  if not ok or type(list) ~= "table" then return nil end
-  for _, e in ipairs(list) do
-    if e.questID == s.q and type(e.x) == "number" and type(e.y) == "number" and e.x > 0 and e.x < 1 and e.y > 0 and e.y < 1 then
-      return { k = s.k, q = s.q, name = s.name, text = s.text, zone = s.zone, m = e.mapID or map, x = e.x, y = e.y, r = 40, gameSpot = true }
-    end
-  end
+  local x, y = ns.Spots.Marker(s.q, map)
+  if not x then return nil end
+  return { k = s.k, q = s.q, name = s.name, text = s.text, zone = s.zone, m = map, x = x, y = y, r = 40, gameSpot = true }
 end
 
 ns.On("FR_LOADED", build)
@@ -547,6 +545,8 @@ ns.On("QUEST_POI_UPDATE", function()
   local s = i and BeelineData and BeelineData.steps[i]
   if s and s.unknown then Arrow.SetTarget(i, true) end
 end)
+-- a step's spot moved onto the game's quest marker, or back (Spots.lua): the target is built again from it
+ns.On("FR_SPOTS", function() if f then Arrow.SetTarget(ns.Engine.Shown(), true) end end)
 ns.On("PLAYER_DEAD", function() Arrow.NoteDeath() end)
 -- released (a ghost now) or back in your body: the arrow goes to the corpse, or back to the step
 local function afterDeath() C_Timer.After(0.5, function() if f then Arrow.SetTarget(ns.Engine.Shown(), true); ns.Fire("FR_STEP", ns.Engine.Shown()) end end) end

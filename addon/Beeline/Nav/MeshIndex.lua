@@ -9,6 +9,7 @@
 --   1454 Orgrimmar: audit: none 5, long 4
 --   1457 Darnassus: audit: too few walks
 --   1420 Tirisfal Glades: audit: none 4 (3.4.1 plans: the Shadowvale cave at 10,66, no mesh floor there yet)
+--   1448 Felwood: audit: none 4 (3.6.0 plans: from Irontree Woods 57.2,19.1 at the plan's height a mesh island, no way out)
 BeelineMeshIndex = {
   [1411] = "Beeline_MeshKalimdor", -- Durotar: 3.1 MB unpacked (+0.5 MB packed, with its continent's; 408 falls, +0.17 MB as a ghost), audit 61/61
   [1412] = "Beeline_MeshKalimdor", -- Mulgore: 2.3 MB unpacked (+0.4 MB packed, with its continent's; 597 falls, +0.26 MB as a ghost), audit 59/60
@@ -41,7 +42,6 @@ BeelineMeshIndex = {
   [1445] = "Beeline_MeshKalimdor", -- Dustwallow Marsh: 3.8 MB unpacked (+0.7 MB packed, with its continent's; 726 falls, +0.30 MB as a ghost), audit 61/62
   [1446] = "Beeline_MeshKalimdor", -- Tanaris: 4.6 MB unpacked (+0.7 MB packed, with its continent's; 761 falls, +0.32 MB as a ghost), audit 63/63
   [1447] = "Beeline_MeshKalimdor", -- Azshara: 4.6 MB unpacked (+0.8 MB packed, with its continent's; 851 falls, +0.35 MB as a ghost), audit 60/60
-  [1448] = "Beeline_MeshKalimdor", -- Felwood: 2.7 MB unpacked (+0.4 MB packed, with its continent's; 283 falls, +0.12 MB as a ghost), audit 57/60
   [1449] = "Beeline_MeshKalimdor", -- Un'Goro Crater: 2.1 MB unpacked (+0.4 MB packed, with its continent's; 471 falls, +0.19 MB as a ghost), audit 60/60
   [1451] = "Beeline_MeshKalimdor", -- Silithus: 2.9 MB unpacked (+0.5 MB packed, with its continent's; 656 falls, +0.28 MB as a ghost), audit 52/52
   [1452] = "Beeline_MeshKalimdor", -- Winterspring: 3.3 MB unpacked (+0.6 MB packed, with its continent's; 774 falls, +0.32 MB as a ghost), audit 60/60

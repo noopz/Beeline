@@ -270,7 +270,7 @@ function Engine.MergeSideTrips()
         if there then minI = math.max(minI, there + 1) end
         if not skip then
           local copy = {}; for k, v in pairs(s) do copy[k] = v end
-          copy.inserted, copy.id, copy.wp = true, nil, nil
+          copy.inserted, copy.id, copy.wp, copy.mergedFrom = true, nil, nil, r.id -- (mergedFrom: the trip's, an elite of it too - Elite.OffPlan)
           copy.note = "On the way: " .. (r.dungeonName or r.title) .. "."
           -- a quest is picked up only if its hand-in joins this trip too (else the card ran you far for a quest to carry)
           local handIn

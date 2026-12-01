@@ -67,6 +67,7 @@ Elite.lua
 ItemQuests.lua
 QuestItems.lua
 Next.lua
+Spots.lua
 Timings.lua
 UI\Style.lua
 UI\Skins\Beeline.lua

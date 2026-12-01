@@ -1279,8 +1279,8 @@ local function statusRaw(i)
   -- (a pick-up you skipped on another route: the quest is skipped, whichever route shows it - Engine.Skip)
   if s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and not State.OnQuest(s.q) then return "done" end
   if s.q and ns.Nope(s.q) then return "done" end -- you said you're not doing this quest
-  -- an elite quest is no plan step: optional, the card suggests it near you (ns.Elite) - until you keep it ("Find a group")
-  if s.q and ns.Elite and ns.Elite.OffPlan(s.q) then return "done" end
+  -- an elite quest is no plan step: optional, the card asks about it near you (ns.Elite) - until you say Yes
+  if s.q and ns.Elite and ns.Elite.OffPlan(s.q, s) then return "done" end
   if s.side and s.away and s.k == "accept" then return "done" end -- a side quest offered at its giver, and you walked on (Engine.SideOffer)
   -- the game did not offer it to you (Availability.lua): off the route until you level up or it is offered
   if s.q and ns.Avail and ns.Avail.Unavailable(s.q) and not State.OnQuest(s.q) and not State.IsCompleted(s.q) then return "done" end

@@ -96,8 +96,8 @@ local function build()
   cur.readyStay = Style.Button(cur, "Stay", 50, 16, function() if ns.Ready then ns.Ready.Stay() end end, "Keep your plan's place. Asked again at your next level.", C.dim, 10)
   cur.readyStay:SetWidth(math.ceil(cur.readyStay.label:GetStringWidth()) + 16)
   cur.readyLine:Hide(); cur.readyStay:Hide()
-  -- an elite quest near you (ns.Elite): its two buttons under the headline
-  cur.eliteGroup = Style.Button(cur, "Find a group", 90, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Keep(e.q) end end, "Keep it: the card counts it as your work here. Solo it if you can.", C.good, 11)
+  -- an elite quest near you (ns.Elite): Yes / Skip under the question
+  cur.eliteGroup = Style.Button(cur, "Yes", 50, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Yes(e.q) end end, "Add it to your route: where to pick it up, do it and hand it in.", C.good, 11)
   cur.eliteGroup:SetWidth(math.ceil(cur.eliteGroup.label:GetStringWidth()) + 18)
   cur.eliteSkip = Style.Button(cur, "Skip", 50, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Skip(e.q, e.name) end end, "Not this level. Held, you can drop it from your log too.", C.dim, 11)
   cur.eliteSkip:SetWidth(math.ceil(cur.eliteSkip.label:GetStringWidth()) + 18)
@@ -437,15 +437,14 @@ function Card.Fill()
   end
   Card.zoneDoneSince = nil -- (a step to show: the zone you picked is not done)
   -- switched to a zone you're ready for (ns.Ready): one line and Stay under the headline; the card is the way there
-  -- an elite quest near you (ns.Elite): the headline suggests it; the arrow and the rows stay on your step
+  -- an elite quest near you (ns.Elite): the headline asks about it; the arrow and the rows stay on your step until you answer
   local el = not ns.Engine.view and ns.Elite and ns.Elite.Suggest()
   if el then
     local head, sub = ns.Elite.Words(el)
     look(C.warn, "icon-note")
     cur.titleText:SetText(head); cur.detail:SetText(sub); setNote("")
     cur.elite = el
-    if not ns.Elite.Kept(el.q) then cur.eliteGroup:Show() end
-    cur.eliteSkip:Show()
+    cur.eliteGroup:Show(); cur.eliteSkip:Show()
     Card.SetButtons(steps()[i]); return
   end
   local sw = not ns.Engine.view and ns.Ready and ns.Ready.Switched()

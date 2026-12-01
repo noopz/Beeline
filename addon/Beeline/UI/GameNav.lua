@@ -66,11 +66,7 @@ local function gameMarks(q)
     if ok and type(m) == "number" and m > 0 and type(x) == "number" then return true end
   end
   local here = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-  if type(here) == "number" and C_QuestLog.GetQuestsOnMap then
-    local ok, list = pcall(C_QuestLog.GetQuestsOnMap, here)
-    if ok and type(list) == "table" then for _, e in ipairs(list) do if e.questID == q then return true end end end
-  end
-  return false
+  return (type(here) == "number" and ns.Spots and ns.Spots.Marker(q, here)) and true or false
 end
 -- the quest to focus for the arrow's target: a step of a quest in your log, at the step itself (a trip's waypoint on
 -- the way there is the route's: the flight master, the pier)

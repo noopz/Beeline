@@ -206,6 +206,8 @@ local function logIDs()
   return ids
 end
 State.LogIDs = logIDs
+-- the quests in your log as a set ({ [questID] = true }), read once per log change; nil when the log can't be read whole
+function State.LogSet() if logSet == nil then logSet = readLog() end; return logSet or nil end
 -- every quest seen in your log, kept (ns.char.hadQuest): one that is gone from it and not completed was abandoned.
 -- The quest log check needs that to say whose items are left over (UI/LogCheck.lua)
 function State.NoteLog()

@@ -194,6 +194,8 @@ function Engine.TravelFor(s)
   if ns.Arrow and ns.Arrow.TripChanged then ns.Arrow.TripChanged(s, v) end
   return v
 end
+-- (a step whose spot moved: Spots.lua)
+function Engine.ForgetTrip(s) if s then tripMemo[s] = nil end end
 function Engine.TravelForUncached(s)
   if not s or s.k == "hearth" or s.unknown then return nil end -- (no known place: no trip to plan)
   -- on a taxi flight: nothing to plan from the sky (crossing a zone mid-air planned a ride from the ground below);

@@ -431,6 +431,7 @@ Pins.SETTING_KEYS = { pins = true, pinCount = true, pathLine = true, meshLine = 
   arrow = true, gameNav = true, smartNext = true, trails = true }
 ns.On("FR_SETTINGS", function(key) if key == nil or Pins.SETTING_KEYS[key] then Pins.Update(true) end end)
 ns.On("FR_ROUTE_CHANGED", function() Pins.Update(true) end)
+ns.On("FR_SPOTS", function() Pins.Update(true) end) -- (a step moved onto the game's quest marker: Spots.lua)
 ns.On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(1.5, function() Pins.Update() end) end)
 
 -- Is a live line (Nav.lua) on its way, or drawn, for what the arrow points at? Then the planned path stays off the
