@@ -33,7 +33,7 @@ local function level() return (UnitLevel and UnitLevel("player")) or 0 end
 -- taxi to control back
 local want -- { from, to } chosen at the flight master
 local flying -- { t0 (GetTime), at (time()), from, to }
-local function taxiName(i) return TaxiNodeName and TaxiNodeName(i) or nil end
+local function taxiName(i) return TaxiNodeName and ns.State.TaxiSlotName(i) or nil end -- (our names, on any client)
 local function currentNode()
   if not (NumTaxiNodes and TaxiNodeGetType) then return nil end
   for i = 1, NumTaxiNodes() do if TaxiNodeGetType(i) == "CURRENT" then return taxiName(i) end end

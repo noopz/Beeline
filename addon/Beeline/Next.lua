@@ -863,6 +863,11 @@ Next.COMMIT_JUMP = 150        -- yards more than a ride could take you since the
 Next.COMMIT_SAVE = 240        -- seconds: what another pick must save over finishing the work you're at
 Next.COMMIT_SAVE_HEADING = 120 -- ...over the work you're heading to
 Next.COMMIT_START = 60        -- yards nearer than where the card showed it: you're heading there (started on it)
+Next.COMMIT_READY_NEAR = 400  -- yards (walk): a quest of yours finished with its hand-in this near frees the card (the work further), as done
+Next.COMMIT_READY_MARGIN = 300 -- ...or one this much nearer than the work held
+Next.COMMIT_FAR = 500         -- yards: further than this from the work, heading there...
+Next.COMMIT_WANDER = 300      -- ...yards you move about without coming COMMIT_PROGRESS nearer (for COMMIT_LEAVE_SECS): left it
+Next.COMMIT_PROGRESS = 100
 Next.commit = nil -- { lead, set = { [step] = true }, steps, w, m, spread, engaged, best, awayAt, live, d }
 Next.commitLeft = nil -- { at = the step shown instead, from = the unit's step, saves, t }
 Next.leftWork = nil -- { set, w, spread, t }: the work you clearly left - sending you back to it takes a saving
@@ -940,13 +945,61 @@ function Next.CommitShown(i)
   if ns.State.Position then pm, pmx, pmy = ns.State.Position() end
   local d0 = px and walkLine(pm and { m = pm, x = pmx, y = pmy, w = { px, py, pinst } } or nil, s, px, py, pinst) or nil
   -- (shown where you stand: you're at it already, and it is the nearest you came)
+  -- (the quests ready to hand in now: one finished later, by its hand-in, frees the card - commitLive)
+  local ready = {}
+  local St = ns.State
+  local logSet = St.LogSet and St.LogSet()
+  if logSet then for q in pairs(logSet) do if St.QuestReady(q) then ready[q] = true end end end
+  for _, t in ipairs(n) do if t.q then ready[t.q] = true end end -- (the work's own quest: its hand-in is that work)
   Next.commit = { lead = s, set = set, steps = n, w = w, m = s.m, spread = spread, engaged = d0 ~= nil and d0 <= spread + Next.COMMIT_ENGAGE,
-    live = {}, best = d0, d0 = d0, lastD = d0, lastT = d0 and gclock() }
+    live = {}, best = d0, d0 = d0, lastD = d0, lastT = d0 and gclock(), ready = ready, moved = 0 }
 end
 ns.On("FR_STEP", function() local E = ns.Engine; if E and E.CardAt then pcall(Next.CommitShown, E.CardAt()) end end)
 local function forgetCommit() Next.commit, Next.commitLeft, Next.leftWork = nil, nil, nil end
 ns.On("FR_ROUTE_CHANGED", forgetCommit)
 ns.OnFreshSession(forgetCommit)
+
+-- a quest in your log finished since the card took on its work (C.ready: those ready then), whose hand-in on the route
+-- is near you (COMMIT_READY_NEAR) or clearly nearer than the work (COMMIT_READY_MARGIN) -> that hand-in's step, or nil.
+-- Such a hand-in frees the card as the work done would: a gnome warlock in Mount Hyjal finished Feathers in Flight and
+-- Final Death 730 yd from their hand-ins, and the card stayed on Cleansing Winds' pick-up across the zone ("on the way")
+-- while the same spot after a login showed the Feathers hand-in. One that is still far is looked at again each solve
+-- (C.soon) as you move. The log is read only when it changed (State.logGen), the route's hand-ins only for a quest just
+-- finished
+local function readyFrees(C, c, me, d)
+  local St, E, list = ns.State, c.E, c.list
+  local gen = St.logGen or 0
+  if C.logGen ~= gen then
+    C.logGen = gen
+    local logSet = St.LogSet and St.LogSet()
+    if logSet then
+      for q in pairs(logSet) do
+        if not C.ready[q] and St.QuestReady(q) then
+          C.ready[q] = true
+          local turnins = stepsOfKind(list).turnin
+          for x = 1, #turnins do
+            local j = turnins[x]
+            if list[j].q == q and E.Status(j) == "todo" then C.soon = C.soon or {}; C.soon[#C.soon + 1] = list[j] end
+          end
+        end
+      end
+    end
+  end
+  local soon = C.soon
+  if not soon then return nil end
+  local idx = E._planIndex and E._planIndex().idx
+  for k = #soon, 1, -1 do
+    local s = soon[k]
+    local j = idx and idx[s]
+    if not j or E.Status(j) ~= "todo" then table.remove(soon, k)
+    else
+      local dh = walkLine(me, s, c.px, c.py, c.pinst)
+      if dh and ((dh <= Next.COMMIT_READY_NEAR and d > Next.COMMIT_READY_NEAR) or dh <= d - Next.COMMIT_READY_MARGIN) then return s, dh end
+    end
+  end
+  if #soon == 0 then C.soon = nil end
+  return nil
+end
 
 -- the unit as it stands for this solve: its steps still to do (C.live), how far you are, at it or not, left it or
 -- not -> the commitment, or nil (done, impossible, or left: let go)
@@ -980,6 +1033,15 @@ local function commitLive(c)
   if #live == 0 then Next.commit = nil; return nil end -- (done or impossible: the card moves on)
   local d = near and walkLine(me, list[near], px, py, pinst) or math.huge
   C.d = d
+  if C.ready then
+    local hs, dh = readyFrees(C, c, me, d)
+    if hs then
+      commitWhy("let go of " .. nameOfStep(C.lead) .. ": " .. nameOfStep(hs) .. " is ready to hand in, " .. math.floor(dh) .. " yd off")
+      Next.commit = nil
+      if last and last.pickStep and C.set[last.pickStep] then last = nil end -- (as done: no margin for the work let go)
+      return nil
+    end
+  end
   if not C.engaged then
     local at = d <= C.spread + Next.COMMIT_ENGAGE
     if not at and E.RecentProgress then for _, j in ipairs(live) do if E.RecentProgress(j) then at = true; break end end end
@@ -995,10 +1057,20 @@ local function commitLive(c)
   -- (further than a ride since the last look could take you - a hearth, a flight, a portal, a summon: you went, at once)
   local jumped = C.lastD and d - C.lastD > speedNow() * 1.5 * math.max(1, now - (C.lastT or now)) + Next.COMMIT_JUMP
   C.lastD, C.lastT = d, now
-  if d > limit then
+  -- (far from it and not coming nearer while you move about - other work, never toward it: left it too, though you
+  -- never went COMMIT_LEAVE past the nearest you came. Standing still is not leaving)
+  local lp = C.lastP
+  if lp and lp[3] == pinst then C.moved = (C.moved or 0) + math.sqrt((px - lp[1]) ^ 2 + (py - lp[2]) ^ 2) end
+  C.lastP = { px, py, pinst }
+  -- (progress by the straight line or by the walk: a ride toward it on a winding way nears it by one or the other - a
+  -- switchback down a cliff by the walk, a road round a lake by the line)
+  local sd = nd2 and math.sqrt(nd2) or math.huge
+  if not C.markD or sd <= C.markD - Next.COMMIT_PROGRESS or d <= (C.markW or math.huge) - Next.COMMIT_PROGRESS then C.markD, C.markW, C.markT, C.moved = sd, d, now, 0 end
+  local wandered = not C.engaged and d > Next.COMMIT_FAR and (C.moved or 0) >= Next.COMMIT_WANDER and now - C.markT >= Next.COMMIT_LEAVE_SECS
+  if d > limit or wandered then
     C.awayAt = C.awayAt or now
-    if jumped or now - C.awayAt >= Next.COMMIT_LEAVE_SECS then
-      commitWhy("left the work at " .. nameOfStep(C.lead) .. ": you went " .. (d == math.huge and "elsewhere" or (math.floor(d) .. " yd off")))
+    if jumped or wandered or now - C.awayAt >= Next.COMMIT_LEAVE_SECS then
+      commitWhy("left the work at " .. nameOfStep(C.lead) .. ": you went " .. (d == math.huge and "elsewhere" or (math.floor(d) .. " yd off")) .. ((wandered and d <= limit) and ", no nearer as you moved about" or ""))
       Next.commit = nil
       -- (and the solve's memory of it: the margin would keep the card on the very work you left; sending you back to
       -- it takes a real saving, Next.leftWork, until you come back near it or LEFT_SECS pass)
@@ -1334,7 +1406,7 @@ local function candidates(c)
   -- out of the zone you are in while your path still has steps here, unless its quest starts a chain for this zone.
   -- The plan's own trips to its next zone are not extras: they go as planned.
   local myMap = c.here[1]
-  local myZone = myMap and ns.Util and ns.Util.MapName and ns.Util.MapName(myMap)
+  local myZone = myMap and ns.Util and ns.Util.ZoneEN and ns.Util.ZoneEN(myMap) -- (the plan's name for it, any client)
   local function inMyZone(s)
     if not myMap or not s.m then return true end
     return s.m == myMap or (s.zone ~= nil and s.zone == myZone)

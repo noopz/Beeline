@@ -45,7 +45,9 @@ function Learn.ParseXp(msg)
   local plainP = killPattern()
   local name, xp = msg:match(plainP or "^(.+) dies, you gain (%d+) experience")
   if not name then return nil end
-  local bonus = tonumber(msg:match("%(%+(%d+) exp") or "0") or 0 -- the rested part is not the kill's own XP
+  -- the rested part ("(+60 exp Rested bonus)") is not the kill's own XP; another language words it its own way: the
+  -- first "(+N" (a group kill's bonus is then taken off too: only a sample of what a kill gives)
+  local bonus = tonumber(msg:match(ns.ENGLISH and "%(%+(%d+) exp" or "%(%+(%d+)") or "0") or 0
   return name, (tonumber(xp) or 0) - bonus
 end
 function Learn.RecordKill(name, xp, playerLevel)
@@ -86,7 +88,7 @@ function Learn.ProgressTick(now)
       if before and have > before and lastAt[k] then
         local sec = now - lastAt[k]
         if sec > 0 and sec <= Learn.PACE_GAP then
-          P[#P + 1] = { k = tostring(o.text):find("slain") and "Kill" or "Collect", need = have - before, sec = math.floor(sec + 0.5), lvl = UnitLevel("player"), q = id, src = "log" }
+          P[#P + 1] = { k = (o.kind == "monster" or (o.kind == nil and tostring(o.text):find("slain"))) and "Kill" or "Collect", need = have - before, sec = math.floor(sec + 0.5), lvl = UnitLevel("player"), q = id, src = "log" }
           while #P > Learn.MAX_PACE do table.remove(P, 1) end
         end
       end

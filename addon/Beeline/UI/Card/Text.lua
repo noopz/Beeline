@@ -22,8 +22,10 @@ function Card.Describe(s)
   local verb = Style.Hex(kind.color) .. (kind.verb or "") .. "|r"
   local qc = Style.Hex(Style.QuestColor(s.level))
   local title, detail
+  -- (a quest's title in the client's language when the game knows it: ns.Util.QuestTitle; the plan's English otherwise)
+  local qname = ns.Util.QuestTitle(s.q, s.name)
   if s.k == "accept" or s.k == "turnin" then
-    title = verb .. " " .. qc .. (s.name or ("quest " .. tostring(s.q))) .. "|r"
+    title = verb .. " " .. qc .. (qname or ("quest " .. tostring(s.q))) .. "|r"
     detail = s.npc and ((s.k == "accept" and "from " or "to ") .. s.npc) or nil
     -- (a pick-up an item starts, on a trip: its use button is above the card)
     if s.k == "accept" and s.item and not s.npc then
@@ -39,8 +41,10 @@ function Card.Describe(s)
     -- ("Collect 8 Tough Wolf Meat (Ragged Timber Wolf, Ragged Young Wolf)"), not where it is done ("(in Uldaman)")
     local text = s.text or "Objective"
     if s.from then text = text:gsub(" %((.-)%)$", function(inner) if not inner:find("^in ") then return "" end end) end
+    -- (a client in another language: the step's own quest log line, in its words - "Zähes Wolfsfleisch" - when the log has it)
+    if not ns.ENGLISH then local o = ns.Engine.ObjectiveFor(s); if o and o.text ~= "" then text = ns.Util.Countless(o.text) end end
     title = Style.Hex(kind.color) .. text .. "|r"
-    detail = s.name and (qc .. s.name .. "|r") or nil
+    detail = qname and (qc .. qname .. "|r") or nil
     if s.from then detail = (detail and (detail .. "  ·  ") or "") .. "from " .. s.from end
   elseif s.k == "fly" and s.boat then
     -- the planner names the town the boat docks at ("Boat to Auberdine"); dest is only the zone
@@ -140,7 +144,8 @@ function Card.TripGoal(s, legs, head)
   end
   local what = plain((Card.Describe(s)))
   local pm = ns.State.Position()
-  local zone = (s.zone and s.m and pm ~= s.m and not what:find(s.zone, 1, true)) and (" in " .. Style.ShortZone(s.zone)) or ""
+  local zname = s.zone and ns.Util.ZoneShown(s.m, s.zone)
+  local zone = (zname and s.m and pm ~= s.m and not what:find(zname, 1, true)) and (" in " .. Style.ShortZone(zname)) or ""
   return "then " .. what .. zone
 end
 -- the card's lines for the trip under its headline, one short line each: a flight path to pick up first, what the leg

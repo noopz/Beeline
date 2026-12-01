@@ -16,7 +16,7 @@ local function currentZone()
   if s and s.zone then return s.zone end
   local m = ns.State.Position()
   local info = m and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(m)
-  return info and info.name or nil
+  return info and info.name and ns.Util.ZoneEN(m) or nil -- (the plans' name: the zones below are named so)
 end
 local function same(a, b) return a and b and (a == b or a:find(b, 1, true) or b:find(a, 1, true)) and true or false end
 

@@ -310,7 +310,7 @@ function Engine.MergeSideTrips()
   for m, list in pairs(ns.FLIGHT or {}) do
     ns.MaybeYield()
     local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(m)
-    local zn = info and info.name
+    local zn = info and info.name and ns.Util.ZoneEN(m) -- (the plans' name for the zone, on any client)
     if zn and not have[m] then
       for _, f in ipairs(list) do
         if not have[m .. ":" .. tostring(f[3])] and not ns.Travel.KnowsFlightPoint(m, f[3]) then

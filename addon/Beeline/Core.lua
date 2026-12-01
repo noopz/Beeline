@@ -27,6 +27,7 @@ ns.DEFAULTS = {
   rewardHint = true,     -- highlight the best quest reward
   combatFade = false,    -- fade the card while in combat
   smartNext = true,      -- the live solver picks what to do next from where you are (Next.lua); off: the plan order
+  questDifficulty = "normal", -- "easier": quests with fights more than a level above you wait until you reach them (Engine.EasierHeld)
   autoFly = false,       -- at a flight master, take the flight the card's trip needs
   autoQuest = false,     -- accept route quests and hand in finished ones (no reward choice) by themselves
   markTarget = true,     -- the Target button (and its key) also puts a star on the NPC
@@ -224,6 +225,11 @@ function ns.Fire(event, ...)
   ns.sliceCo = co
 end
 
+-- the client's language: English, or another (the plan's words are English: an objective, a zone, a flight point
+-- is then known by its number, never its words - Engine.ObjectiveFor, State.TaxiName). Supported: enUS/enGB, deDE,
+-- frFR, esES, esMX, ptBR, koKR, zhCN, zhTW
+ns.LOCALE = (GetLocale and GetLocale()) or "enUS"
+ns.ENGLISH = ns.LOCALE:sub(1, 2) == "en"
 -- item API: Forever moved these into C_Item (the old globals are gone)
 ns.GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 ns.GetItemCount = (C_Item and C_Item.GetItemCount) or GetItemCount

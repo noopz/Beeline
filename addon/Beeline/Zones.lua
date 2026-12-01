@@ -291,8 +291,8 @@ end
 local function zoneOfMap(m)
   if not m then return nil end
   if mapZone[m] == nil and C_Map and C_Map.GetMapInfo then
-    local ok, info = pcall(C_Map.GetMapInfo, m)
-    if ok and info and info.name then mapZone[m] = info.name end
+    local ok, name = pcall(ns.Util.ZoneEN, m) -- (the plans' name for it: the game's is in the client's language)
+    if ok and name and not name:find("^map ") then mapZone[m] = name end
   end
   return mapZone[m] or nil
 end
@@ -607,7 +607,7 @@ function Ready.Offer()
     local done = ns.char and ns.char.readyAuto and ns.char.readyAuto.zone == zone and ns.char.readyAuto.level == L -- (once a level)
     if lvl >= math.max(at, Ready.FLOOR) and no ~= L and not done and pl ~= nil and pl < math.floor(at) and not (ps and ps.zone == zone) then
       local pm = ns.State.Position and ns.State.Position()
-      local here = pm and ns.Util and ns.Util.MapName and ns.Util.MapName(pm)
+      local here = pm and ns.Util and ns.Util.ZoneEN and ns.Util.ZoneEN(pm)
       local visit = here ~= zone and Ready.VisitOf(d.steps, zone, p + 1, math.floor(at))
       if visit then
         -- (you go on from its way in: the trip into the zone just before it, when there is one)
@@ -668,7 +668,7 @@ function Ready.Switched()
   local a = ns.char and ns.char.readyAuto
   if not a or a.level ~= ((UnitLevel and UnitLevel("player")) or 1) then return nil end
   local pm = ns.State.Position and ns.State.Position()
-  local here = pm and ns.Util and ns.Util.MapName and ns.Util.MapName(pm)
+  local here = pm and ns.Util and ns.Util.ZoneEN and ns.Util.ZoneEN(pm)
   if here == a.zone then return nil end
   return a
 end

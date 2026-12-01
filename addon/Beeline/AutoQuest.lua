@@ -148,7 +148,7 @@ function Auto.TaxiSlot(want)
   if not (want and NumTaxiNodes and TaxiNodeName) then return nil end
   local byTown
   for i = 1, NumTaxiNodes() do
-    local name, typ = TaxiNodeName(i), TaxiNodeGetType and TaxiNodeGetType(i) or "REACHABLE"
+    local name, typ = ns.State.TaxiSlotName(i), TaxiNodeGetType and TaxiNodeGetType(i) or "REACHABLE" -- (in our names: State.TaxiSlotName)
     if typ == "REACHABLE" then
       if name == want then return i end
       if not byTown and townOf(name) == townOf(want) then byTown = i end

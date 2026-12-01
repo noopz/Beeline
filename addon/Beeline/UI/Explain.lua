@@ -23,7 +23,7 @@ local function minutes(secs) return math.max(1, math.floor((tonumber(secs) or 0)
 function Explain.HereZone()
   local pm = ns.State and ns.State.Position and ns.State.Position()
   local info = pm and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(pm)
-  return info and info.name or nil, pm
+  return info and info.name and ns.Util.ZoneEN(pm) or nil, pm -- (the plans' names on any client: compared with a step's zone)
 end
 
 -- the trip the card leads with for step s: { trip, legs }, or nil (a walk, or no trip). Card.TripHead decides when.
@@ -415,6 +415,8 @@ function Explain.Lines(i)
     if what and what ~= "" then fact = "Left for later: " .. what .. " (too far off this trip)." end
   end
   add(fact, { 0.75, 0.8, 0.88 })
+  -- (quest difficulty Easier holding quests back: said here, never on the card - Engine.EasierNote)
+  add(ns.Engine.EasierNote and ns.Engine.EasierNote(), { 0.75, 0.8, 0.88 })
   -- the way, leg by leg (the card shows only the leg you're on)
   if trip and legs and #legs > 1 then
     add("The way:", { 0.55, 0.6, 0.68 })

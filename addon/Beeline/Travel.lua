@@ -306,7 +306,7 @@ local function knowsFP(m, npc)
     if known[mine] then return true end
     if listInOurNames(known) then return false end
   end
-  return ns.Engine and ns.Engine.KnowsFlightIn and ns.Engine.KnowsFlightIn(mapName(m))
+  return ns.Engine and ns.Engine.KnowsFlightIn and ns.Engine.KnowsFlightIn(ns.Util.ZoneEN(m))
 end
 Travel.KnowsFlightPoint = knowsFP
 

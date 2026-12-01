@@ -37,24 +37,42 @@ end
 local function key(i) return Engine.Key(i) end
 
 local wordsOf, wordsCache, wordsN -- (below Engine.Words)
+-- Which log line is the step's: its line number (step.o, the planner's: tools/plan-objidx.js) first - the game's own
+-- order, in any language. The plan's English words (step.match, step.text) only for a step without one: on a client in
+-- another language they never match, so a quest with one line is that line (the card read "0/8 slain" for good on a
+-- German client). On an English client a line number the words plainly contradict (they name another line, not this
+-- one) loses to the words: the plan's order was wrong there.
 -- noElim: without the elimination pass (it asks about the quest's other steps, which would ask about this one)
+local function byMatch(step, objs)
+  -- the exact name first ("Murloc slain" for "Murloc"), then any objective containing it: a loose-only match
+  -- could pick "Murloc Streamrunner slain"
+  local m = step.match:lower()
+  local loose
+  for _, o in ipairs(objs) do
+    local t = o.text:lower()
+    if t:sub(1, #m) == m and (t:sub(#m + 1, #m + 1) == ":" or t:sub(#m + 1, #m + 6) == " slain") then return o end
+    if not loose and t:find(m, 1, true) then loose = o end
+  end
+  return loose
+end
 function Engine.ObjectiveFor(step, noElim)
   local q = State.Quest(step.q)
   if not q or not q.on then return nil end
   if step.unknown then return nil end -- (the quest's own words, no objective's: the card shows all of the quest's lines)
-  if step.match then
-    -- the exact name first ("Murloc slain" for "Murloc"), then any objective containing it: a loose-only match
-    -- could pick "Murloc Streamrunner slain"
-    local m = step.match:lower()
-    local loose
-    for _, o in ipairs(q.objectives) do
-      local t = o.text:lower()
-      if t:sub(1, #m) == m and (t:sub(#m + 1, #m + 1) == ":" or t:sub(#m + 1, #m + 6) == " slain") then return o end
-      if not loose and t:find(m, 1, true) then loose = o end
-    end
-    if loose then return loose end
+  local objs = q.objectives
+  local byIndex = step.o and objs[step.o]
+  if byIndex then
+    if not (step.match and ns.ENGLISH) or byIndex.text:lower():find(step.match:lower(), 1, true) then return byIndex end
+    return byMatch(step, objs) or byIndex
   end
-  if step.o and q.objectives[step.o] then return q.objectives[step.o] end
+  if not ns.ENGLISH then
+    -- (no line number, another language: the one line if there is one; the words below can still tell by elimination)
+    if #objs == 1 then return objs[1] end
+  end
+  if step.match then
+    local o = byMatch(step, objs)
+    if o then return o end
+  end
   -- no match word from the planner (objects to use, places to explore): the objective sharing the most distinctive
   -- words with the step ("Read the Lay of Ameth'Aran" -> "Lay of Ameth'Aran read"), when exactly one does best
   if not step.match and step.text then
@@ -67,13 +85,13 @@ function Engine.ObjectiveFor(step, noElim)
     end
     if best and not tie then return best end
   end
-  if not noElim and not step.match and step.text then
+  if not noElim and (not step.match or not ns.ENGLISH) and (step.text or step.match) then
     -- by elimination: every other objective of the quest belongs to another step of the route: the one left is
     -- this step's
     local claimed, list = {}, steps()
     for _, j in ipairs(Engine.ObjStepsOf(step.q)) do
       local t = list[j]
-      if t ~= step then local o2 = (t.match or next(wordsOf(t.text))) and Engine.ObjectiveFor(t, true) or nil; if o2 then claimed[o2] = true end end
+      if t ~= step then local o2 = (t.o or t.match or next(wordsOf(t.text))) and Engine.ObjectiveFor(t, true) or nil; if o2 then claimed[o2] = true end end
     end
     local left
     for _, o in ipairs(q.objectives) do if not claimed[o] then if left then return nil end; left = o end end
@@ -191,13 +209,69 @@ function Engine.TooHigh(s, L)
   local ql = s and s.q and tonumber(s.level)
   if not ql then return nil end
   L = L or (UnitLevel and UnitLevel("player")) or 1
-  if ql < Engine.RedAt(L) then return nil end
+  if ql < Engine.RedAt(L) then return Engine.EasierHeld(s, L, ql) end
   local k = s.k
   if k == "obj" or (k == "turnin" and not State.QuestReady(s.q)) or (k == "accept" and (not s.minLevel or #Engine.ObjStepsOf(s.q) > 0)) then
     return Engine.RedUntil(ql)
   end
   return nil
 end
+-- Quest difficulty "Easier" (the card's options, ns.db.questDifficulty: a soloing player - a feral druid asked): a
+-- quest more than EASIER_ABOVE levels above you whose work is fighting (a kill, or loot from the mobs the step names)
+-- waits until you reach EASIER_ABOVE below it - its work, its pick-up, its unfinished hand-in, as the red line holds
+-- them (Engine.TooHigh: everything that asks it - the step's status, the live solve, Where to?, zone picks - holds it
+-- too). Never an empty card for it: when only such quests are left (Engine.Compute), the line is raised to the
+-- nearest of them (Engine.easierLift, until your next level or the setting changes). "Normal" is the plan as it was.
+Engine.EASIER_ABOVE = 1
+Engine.easierLift = 0
+function Engine.EasierOn() return ns.db ~= nil and ns.db.questDifficulty == "easier" end
+-- does this step's quest send you to fight? (its step: a kill or loot from named mobs; a pick-up or hand-in: one of
+-- its quest's objective steps does)
+local function fights(t) return t.k == "obj" and (t.target ~= nil or (type(t.text) == "string" and t.text:find("^Kill ") ~= nil)) end
+local function questFights(q)
+  local list = steps()
+  for _, j in ipairs(Engine.ObjStepsOf(q)) do if fights(list[j]) then return true end end
+  return false
+end
+-- -> the level step s comes back at under Easier, or nil (L: your level; ql: its quest's)
+function Engine.EasierHeld(s, L, ql)
+  if not Engine.EasierOn() then return nil end
+  ql = ql or (s and s.q and tonumber(s.level))
+  if not ql then return nil end
+  L = L or (UnitLevel and UnitLevel("player")) or 1
+  local back = ql - Engine.EASIER_ABOVE - Engine.easierLift
+  if L >= back then return nil end
+  local k = s.k
+  if (k == "obj" and fights(s)) or (k == "accept" and questFights(s.q)) or (k == "turnin" and not State.QuestReady(s.q) and questFights(s.q)) then
+    return back
+  end
+  return nil
+end
+-- the "?" line about it, or nil: how many of the route's quests ahead wait, and from which level the first comes back
+function Engine.EasierNote()
+  if not Engine.EasierOn() then return nil end
+  if Engine.easierLift > 0 then
+    return "Quest difficulty Easier: everything left here is above you, so the nearest-level quests are back on your route."
+  end
+  local list, L = steps(), (UnitLevel and UnitLevel("player")) or 1
+  local seen, n, first = {}, 0, nil
+  for i = (Engine.planned or 1), #list do
+    local s = list[i]
+    local back = s.q and not seen[s.q] and s.k == "obj" and Engine.EasierHeld(s, L) -- (the cheap test first: a status only for those)
+    if back and Engine.Status(i) == "wait" then seen[s.q] = true; n = n + 1; first = first and math.min(first, back) or back end
+  end
+  if n == 0 then return nil end
+  return string.format("Quest difficulty Easier: %d quest%s with fights above your level wait%s (back from level %d).", n, n == 1 and "" or "s", n == 1 and "s" or "", first)
+end
+-- (a new level or the setting changed: the line is your level's again)
+local function easierReset() Engine.easierLift = 0 end
+ns.On("PLAYER_LEVEL_UP", easierReset)
+ns.On("FR_ROUTE_CHANGED", easierReset)
+ns.On("FR_SETTINGS", function(key)
+  if key ~= "questDifficulty" then return end
+  easierReset(); Engine.StateChanged()
+  if Engine.Refresh then Engine.Refresh() end
+end)
 -- are you bound at this bind step's place? (the bind's own name, the zone, or the map you were on when you bound)
 function Engine.BoundAt(s, b)
   if not b then return false end
@@ -1857,6 +1931,7 @@ function Engine.PastVisit(list, i, passed)
 end
 -- (how many times the plan was worked out, and how many of those from its first step: ns.Mark keeps them for a slow moment)
 Engine.computeN, Engine.walkN = 0, 0
+local easierLifting -- (Compute looking again with the Easier line raised: once)
 function Engine.Compute()
   if next(removed) then settleRemoved() end
   Engine.cappedNow = Engine.Capped() -- (Engine.CardAt reads it: no step on the card for a 60)
@@ -2045,6 +2120,26 @@ function Engine.Compute()
     end
   end
   if not hold then Engine.levelHold = nil end
+  -- (Quest difficulty Easier held back all that is left: never an empty card for it - the line goes up to the nearest
+  -- of those quests, and the plan is looked at again. Engine.EasierHeld)
+  if not found and not hold and fallback and not easierLifting and Engine.EasierOn() then
+    local L, best = lvlNow, nil
+    for i = fallback, #list do
+      local s = list[i]
+      if s.q and s.k == "obj" then local back = Engine.EasierHeld(s, L); if back and (not best or back < best) and Engine.Status(i) == "wait" then best = back end end
+    end
+    if best then
+      Engine.easierLift = Engine.easierLift + (best - L)
+      if ns.Why then ns.Why("easier", "quest difficulty Easier: only quests above you left - the nearest ones (back at " .. best .. ") are on the route again") end
+      Engine.StateChanged()
+      if batch then for k in pairs(batch) do batch[k] = nil end end
+      easierLifting = true
+      local ok, r = pcall(Engine.Compute)
+      easierLifting = false
+      if not ok then error(r, 0) end
+      return r
+    end
+  end
   -- (the floor rises to the first step not done - waiting ones too: they come back from there)
   local first = (found and fallback) and math.min(found, fallback) or found or fallback
   if first and not finishing and not below(first) then raiseFloor(list, first) end

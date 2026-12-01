@@ -70,3 +70,16 @@ ns.FLIGHT_BY = {
   },
 }
 ns.FLIGHT = ns.FLIGHT_BY.Alliance -- until ns.UseFaction (Core.lua) knows yours
+ns.TAXI_NAME = {
+  [2] = "Stormwind, Elwynn", [4] = "Sentinel Hill, Westfall", [5] = "Lakeshire, Redridge", [6] = "Ironforge, Dun Morogh", [7] = "Menethil Harbor, Wetlands", [8] = "Thelsamar, Loch Modan",
+  [10] = "The Sepulcher, Silverpine Forest", [11] = "Undercity, Tirisfal", [12] = "Darkshire, Duskwood", [13] = "Tarren Mill, Hillsbrad", [14] = "Southshore, Hillsbrad", [16] = "Refuge Pointe, Arathi",
+  [17] = "Hammerfall, Arathi", [18] = "Booty Bay, Stranglethorn", [19] = "Booty Bay, Stranglethorn", [20] = "Grom'gol, Stranglethorn", [21] = "Kargath, Badlands", [22] = "Thunder Bluff, Mulgore",
+  [23] = "Orgrimmar, Durotar", [25] = "Crossroads, The Barrens", [26] = "Auberdine, Darkshore", [27] = "Rut'theran Village, Teldrassil", [28] = "Astranaar, Ashenvale", [29] = "Sun Rock Retreat, Stonetalon Mountains",
+  [30] = "Freewind Post, Thousand Needles", [31] = "Thalanaar, Feralas", [32] = "Theramore, Dustwallow Marsh", [33] = "Stonetalon Peak, Stonetalon Mountains", [37] = "Nijel's Point, Desolace", [38] = "Shadowprey Village, Desolace",
+  [39] = "Gadgetzan, Tanaris", [40] = "Gadgetzan, Tanaris", [41] = "Feathermoon, Feralas", [42] = "Camp Mojache, Feralas", [43] = "Aerie Peak, The Hinterlands", [44] = "Valormok, Azshara",
+  [45] = "Nethergarde Keep, Blasted Lands", [48] = "Bloodvenom Post, Felwood", [49] = "Moonglade", [52] = "Everlook, Winterspring", [53] = "Everlook, Winterspring", [55] = "Brackenwall Village, Dustwallow Marsh",
+  [56] = "Stonard, Swamp of Sorrows", [58] = "Zoram'gar Outpost, Ashenvale", [61] = "Splintertree Post, Ashenvale", [64] = "Talrendis Point, Azshara", [65] = "Talonbranch Glade, Felwood", [66] = "Chillwind Camp, Western Plaguelands",
+  [67] = "Light's Hope Chapel, Eastern Plaguelands", [68] = "Light's Hope Chapel, Eastern Plaguelands", [69] = "Moonglade", [70] = "Flame Crest, Burning Steppes", [71] = "Morgan's Vigil, Burning Steppes", [72] = "Cenarion Hold, Silithus",
+  [73] = "Cenarion Hold, Silithus", [74] = "Thorium Point, Searing Gorge", [75] = "Thorium Point, Searing Gorge", [76] = "Revantusk Village, The Hinterlands", [77] = "Camp Taurajo, The Barrens", [79] = "Marshal's Refuge, Un'Goro Crater",
+  [80] = "Ratchet, The Barrens", [559] = "Summit of Eternity, Mount Hyjal", [3203] = "Rog'mar, Riverglades", [3242] = "Tainted Foothills, Mount Hyjal", [3276] = "Farholde Keep, Riverglades",
+}

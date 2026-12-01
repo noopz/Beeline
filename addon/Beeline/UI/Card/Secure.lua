@@ -80,6 +80,14 @@ function Card.TargetMacro(who)
   return m
 end
 
+-- the name /target needs is the one the client knows: on a client in another language the plan's English name targets
+-- nothing. A kill step's mob is named by its own quest log line ("Junger Wolf getötet: 3/8" -> "Junger Wolf"); any other
+-- name stays the plan's (follow-up: npc ids on the plans)
+function Card.LocalTarget(s, who)
+  if ns.ENGLISH or not (s and who and s.k == "obj" and s.match == who) then return who end
+  local o = ns.Engine.ObjectiveFor(s)
+  return (o and o.kind ~= "item" and o.kind ~= "object" and ns.Util.ObjName(o.text)) or who
+end
 -- the other mobs of step s worth a Target button of their own: the ones its text names ("Collect 10 Turtle Meat
 -- (Snapjaw, Cranky Benj)") and the targets of the objectives done at the same spot, without the first (who)
 Card.EXTRA_TARGETS = 3
@@ -91,7 +99,7 @@ function Card.OtherTargets(s, who)
   if inner then for n in inner:gmatch("[^,]+") do add(n) end end
   local i = ns.Engine.Shown and ns.Engine.Shown()
   if i and BeelineData and BeelineData.steps[i] == s and ns.Engine.Group then
-    for _, j in ipairs(ns.Engine.Group(i)) do add(BeelineData.steps[j].target) end
+    for _, j in ipairs(ns.Engine.Group(i)) do local g = BeelineData.steps[j]; add(Card.LocalTarget(g, g.target)) end
   end
   return out
 end
@@ -99,6 +107,7 @@ end
 function Card.SetButtons(s)
   local cur = f.cur
   local who = s and (s.target or ((s.k == "accept" or s.k == "turnin" or s.k == "bind" or s.k == "fp" or s.k == "train") and s.npc))
+  who = Card.LocalTarget(s, who)
   local item = s and s.k ~= "bonus" and s.item -- books are looted, not used
   -- no item of the step's own: the button starts the quest an item in your bags offers (ns.ItemQuests)
   local offer = not item and not ns.Engine.view and ns.db.cardItemQuests ~= false and ns.ItemQuests and ns.ItemQuests.Current()

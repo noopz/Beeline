@@ -84,9 +84,26 @@ local function notFood(itemID)
   end
   return nil
 end
+-- the tooltip's words in the client's language: the game's own "Use:" and "Requires Level %d"; Well Fed by the buff's
+-- name (spell 19705), "well fed" on an English client
+local USE, REQ, FED
+local function tipWords()
+  if USE then return end
+  USE = type(ITEM_SPELL_TRIGGER_ONUSE) == "string" and ITEM_SPELL_TRIGGER_ONUSE or "Use:"
+  local req = type(ITEM_MIN_LEVEL) == "string" and ITEM_MIN_LEVEL or "Requires Level %d"
+  REQ = "^" .. req:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%d", "(%%d+)")
+  FED = "well fed"
+  if not ns.ENGLISH then
+    local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+    local ok, name = pcall(get, 19705)
+    FED = ok and type(name) == "string" and name ~= "" and name:lower() or false
+  end
+end
+local function startsWith(t, p) return t:sub(1, #p) == p end
 -- what a food's tooltip says: { fed (a "Use:" line with Well Fed), need (the highest "Requires Level"), teaches (a
 -- recipe), name (its first line), whole (it has a "Use:" line and nothing hidden: the item's data had come in) }
 local function foodWords(tip)
+  tipWords()
   local w = { fed = false, need = 0, teaches = false, whole = false }
   local lines = tip and tip.lines
   for k = 1, (lines and #lines or 0) do
@@ -94,9 +111,9 @@ local function foodWords(tip)
     if k == 1 then w.name = t end
     if type(t) == "string" and not (issecretvalue and issecretvalue(t)) then
       if t:find("^Use: Teaches you") then w.teaches = true end
-      local need = tonumber(t:match("^Requires Level (%d+)"))
+      local need = tonumber(t:match(REQ))
       if need and need > w.need then w.need = need end
-      if t:find("^Use:") then w.whole = true; if t:lower():find("well fed", 1, true) then w.fed = true end end
+      if startsWith(t, USE) then w.whole = true; if FED and t:lower():find(FED, 1, true) then w.fed = true end end
     elseif t ~= nil then w.secret = true
     end
   end

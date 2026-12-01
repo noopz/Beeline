@@ -206,6 +206,27 @@ end
 
 local BUILD = {}
 
+-- Quest difficulty: Normal (the plan as it is) or Easier (quests with fights more than a level above you wait until you
+-- reach them - for soloing a class that struggles: Engine.EasierHeld). A cycle button like the look's.
+Options.DIFFICULTY = { { key = "normal", label = "Normal" }, { key = "easier", label = "Easier" } }
+local DIFF_TIP = "Easier: quests with kills more than a level above you wait until you reach them. Normal: the plan as it is."
+function Options.DifficultyButton(p)
+  local b = Style.Button(p, "", 190, 22, nil, DIFF_TIP)
+  b:SetPoint("TOPLEFT", 0, -p.y); p.y = p.y + 28
+  local function label()
+    local now = ns.db.questDifficulty == "easier" and "Easier" or "Normal"
+    b.label:SetText("Quest difficulty: " .. now)
+  end
+  b:SetScript("OnClick", function()
+    ns.db.questDifficulty = ns.db.questDifficulty == "easier" and "normal" or "easier"
+    label(); ns.Fire("FR_SETTINGS", "questDifficulty")
+  end)
+  b:HookScript("OnShow", label)
+  remember(p, "questDifficulty", ns.DEFAULTS.questDifficulty)
+  index(p, b, "Quest difficulty: Normal, Easier", "difficulty easier harder solo level quest range hard")
+  return b
+end
+
 function BUILD.card(p)
   -- the look: a cycle button, Custom when the toggles match none
   local pre = Style.Button(p, "", 150, 22, nil, "Full, Compact or Minimal. Changing a toggle below makes it Custom.")
@@ -228,6 +249,7 @@ function BUILD.card(p)
   slider(p, "Next steps shown", "showNext", 0, 5, 1, "%d", 3, nil, "upcoming list card")
   toggle(p, "Step notes", "cardNotes", "The small hint under a step. Warnings always show.")
   toggle(p, "Next zone line", "cardZones", "\"Next zone: Arathi, after 2 quests here\"")
+  Options.DifficultyButton(p)
   header(p, "Reminders")
   toggle(p, "Bags nearly full", "remindBags", "Names the nearest vendor.")
   toggle(p, "Eat for Well Fed", "remindFood", "About +5% kill XP. Only if you carry the food.")

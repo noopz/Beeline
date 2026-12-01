@@ -45,7 +45,7 @@ function Engine.NotWorth(i)
   local s = list[j]
   if not (s and s.zone and s.m and s.x) then return no("no place") end
   local pm, px, py = State.Position()
-  if not pm or pm == s.m or ns.Util.MapName(pm) == s.zone then return no("there") end -- (you're there: no trip)
+  if not pm or pm == s.m or ns.Util.ZoneEN(pm) == s.zone then return no("there") end -- (you're there: no trip)
   local z, a, b = visitOf(j)
   local planned, left, q, name = {}, {}, nil, nil
   for k = a, b do

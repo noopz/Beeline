@@ -218,7 +218,7 @@ local function setNote(text, color)
 end
 
 -- an objective's words without its count (the bar shows that on the right), first ("0/1 Thing") or last ("Thing: 0/1")
-local function countless(text) return (text:gsub(":%s*%d+%s*/%s*%d+%s*$", ""):gsub("^%s*%d+%s*/%s*%d+%s*", "")) end
+local function countless(text) return ns.Util.Countless(text) end
 local function objectiveBar(bar, s, o, kind, idx)
   bar.live = { s = s, kind = kind, idx = idx } -- (Card.Counts redraws it from this)
   if o and o.need and o.need > 0 then
@@ -479,7 +479,7 @@ function Card.Fill()
   if detail and not multi then bits[#bits + 1] = detail end
   -- (the zone only when the header names another: repeating it wraps the coordinates)
   -- (a trip: not the far step's zone and coordinates - the detail says where it ends)
-  do local sc = section(i); if s.zone and not headTrip and not (sc and sc.zone == s.zone) then bits[#bits + 1] = Style.ShortZone(s.zone) end end
+  do local sc = section(i); if s.zone and not headTrip and not (sc and sc.zone == s.zone) then bits[#bits + 1] = Style.ShortZone(ns.Util.ZoneShown(s.m, s.zone)) end end
   -- (an unknown step's spot is only its place in the order: no coordinates, no map button)
   -- ("67, 24" never breaks inside: a no-break space - the game wraps at spaces, and since Later widened the tool row a
   -- pick-up's "from Yorba Screwspigot  ·  67, 24" broke before the 24)

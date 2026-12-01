@@ -63,6 +63,10 @@ end
 -- the loot window: corpse GUID -> how many of the step's item it holds (0 when none)
 local function corpses(s)
   local out = {}
+  -- (the item as the loot window names it: the plan's words, or on a client in another language the name its quest log
+  -- line gives - "Zähes Wolfsfleisch: 3/8")
+  local here = s.match
+  if not ns.ENGLISH then local o = ns.Engine.ObjectiveFor(s); here = (o and ns.Util.ObjName(o.text)) or here end
   local tguid = call(UnitExists, "target") and call(UnitIsDead, "target") and call(UnitGUID, "target") or nil
   local n = call(GetNumLootItems) or 0
   for slot = 1, n do
@@ -71,7 +75,7 @@ local function corpses(s)
       local link = call(GetLootSlotLink, slot)
       name = type(link) == "string" and link:match("%[(.-)%]") or nil
     end
-    local isItem = name == s.match
+    local isItem = name == here
     local src = { call(GetLootSourceInfo, slot) }
     if #src == 0 and tguid then src = { tguid, qty or 1 } end   -- no source info: the dead target is the corpse
     for k = 1, #src, 2 do

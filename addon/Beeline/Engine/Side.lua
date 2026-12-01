@@ -230,8 +230,11 @@ local function sideStops()
           if Engine.InsertStop(step, px, py, pinst, opts) then added = true end
         end
       else
-        for _, o in ipairs(sq.o or {}) do
-          local open = Engine.ObjectiveFor({ q = q, match = o[2] }, true)
+        -- (each objective's log line by its place in the list, when the list is the whole log - QuestieDB's order is the
+        -- game's: a client in another language has no words to match. On an English one the words overrule it)
+        local whole = sq.o and not sq.u and #sq.o == #((State.Quest(q) or {}).objectives or {})
+        for k, o in ipairs(sq.o or {}) do
+          local open = Engine.ObjectiveFor({ q = q, match = o[2], o = whole and k or nil }, true)
           -- (no place last time: not asked again until the route changes, you move 60 yd or 30 s pass - otherwise every
           -- quest log event re-ran the whole search)
           local mk = q .. ":" .. o[2]
@@ -239,7 +242,7 @@ local function sideStops()
           local recent = miss and miss.list == list and px and miss.x and (px - miss.x) ^ 2 + (py - miss.y) ^ 2 < 3600 and GetTime() - miss.t < 30
           if not has["obj:" .. o[2]] and not (open and open.finished) and not recent then
             local function stop(p)
-              return { k = "obj", q = q, name = sq.n, level = sq.l, text = o[1] .. " " .. o[2], match = o[2], loot = o[1] == "Collect" or nil, m = p[1], x = p[2], y = p[3], r = 60, inserted = true, side = true,
+              return { k = "obj", q = q, name = sq.n, level = sq.l, text = o[1] .. " " .. o[2], match = o[2], o = whole and k or nil, loot = o[1] == "Collect" or nil, m = p[1], x = p[2], y = p[3], r = 60, inserted = true, side = true,
                 note = "For " .. forWhat .. ": here it costs least." }
             end
             -- (only while the quest is worth it: up to the last step the plan has you at most SIDE_LATE levels above it)

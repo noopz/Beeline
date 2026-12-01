@@ -142,7 +142,7 @@ function State.Quest(id)
   if c.on then
     local objs = C_QuestLog and call(C_QuestLog.GetQuestObjectives, id)
     if type(objs) == "table" then
-      for i, o in ipairs(objs) do c.objectives[i] = { text = o.text or "", finished = o.finished, have = o.numFulfilled or 0, need = o.numRequired or 0 } end
+      for i, o in ipairs(objs) do c.objectives[i] = { text = o.text or "", finished = o.finished, have = o.numFulfilled or 0, need = o.numRequired or 0, kind = o.type } end
     end
     local complete = C_QuestLog and C_QuestLog.IsComplete and call(C_QuestLog.IsComplete, id)
     if complete == nil then complete = #c.objectives > 0; for _, o in ipairs(c.objectives) do if not o.finished then complete = false end end end
@@ -424,11 +424,33 @@ function State.TaxiMapSeen(nodes, inst)
   ns.char.taxiSeen = true -- (a flight map seen: the flight paths you know are known - Travel.FPNote, no more guessing)
   return changed
 end
+-- A flight point's name as the addon knows it (FlightMasters.lua's, English): the game names nodes in the client's
+-- language ("Späherposten, Westfall" on a German client) and every table here is in ours, so the node's id decides
+-- (ns.TAXI_NAME); a node we don't list keeps the game's name.
+function State.TaxiName(name, nodeID) return (nodeID and ns.TAXI_NAME and ns.TAXI_NAME[nodeID]) or name end
+-- the open flight map's nodes by slot, in our names: read once per flight map opened (C_TaxiMap.GetAllTaxiNodes gives
+-- each slot's node id), for State, the auto-fly pick (AutoQuest.TaxiSlot) and the flight timings
+local slotNames, slotFn
+function State.TaxiSlotName(i)
+  if not slotNames or slotFn ~= TaxiNodeName then
+    slotNames, slotFn = {}, TaxiNodeName
+    local ids = {}
+    if C_TaxiMap and C_TaxiMap.GetAllTaxiNodes then
+      local okM, mid = pcall(function() return GetTaxiMapID and GetTaxiMapID() end)
+      local ok, list = pcall(C_TaxiMap.GetAllTaxiNodes, okM and mid or nil)
+      for _, n in ipairs(ok and type(list) == "table" and list or {}) do if n.slotIndex and n.nodeID then ids[n.slotIndex] = n.nodeID end end
+    end
+    for j = 1, (NumTaxiNodes and NumTaxiNodes()) or 0 do slotNames[j] = State.TaxiName(TaxiNodeName(j), ids[j]) end
+  end
+  return slotNames[i]
+end
+ns.On("TAXIMAP_CLOSED", function() slotNames = nil end)
 ns.On("TAXIMAP_OPENED", function()
   if not NumTaxiNodes then return end
+  slotNames = nil
   local nodes = {}
   for i = 1, NumTaxiNodes() do
-    nodes[#nodes + 1] = { name = TaxiNodeName(i), kind = TaxiNodeGetType and TaxiNodeGetType(i) }
+    nodes[#nodes + 1] = { name = State.TaxiSlotName(i), kind = TaxiNodeGetType and TaxiNodeGetType(i) }
   end
   local HBD = LibStub("HereBeDragons-2.0", true)
   local inst = HBD and select(3, HBD:GetPlayerWorldPosition())
@@ -519,10 +541,11 @@ function State.ScanTaxi()
   for _, m in ipairs(maps) do
     local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, m)
     for _, n in ipairs(ok and type(nodes) == "table" and nodes or {}) do
-      if n.name and (n.faction == mine or n.faction == neutral) and not counted[n.name] then
-        counted[n.name] = true
+      local name = n.name and State.TaxiName(n.name, n.nodeID)
+      if name and (n.faction == mine or n.faction == neutral) and not counted[name] then
+        counted[name] = true
         total = total + 1
-        if n.isUndiscovered then undiscovered = undiscovered + 1 else found[n.name] = true end
+        if n.isUndiscovered then undiscovered = undiscovered + 1 else found[name] = true end
       end
     end
   end
