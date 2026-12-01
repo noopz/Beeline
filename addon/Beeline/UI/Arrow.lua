@@ -294,8 +294,10 @@ end
 -- the right-click hide is kept for that step itself (a replan or path switch renumbers steps: by number it could
 -- hide some unrelated later step)
 local function stepAt(i) return i and BeelineData and BeelineData.steps and BeelineData.steps[i] end
+-- (Shortest Path Forever guiding, with its option on: its arrow leads and ours steps aside - UI/ShortestPath.lua)
+local function spfGuiding() return ns.ShortestPath and ns.ShortestPath.Guiding() end
 local function visible(i)
-  return ns.db.arrow and not (Arrow.hiddenFor and Arrow.hiddenFor == stepAt(i)) and not ns.Engine.view
+  return ns.db.arrow and not (Arrow.hiddenFor and Arrow.hiddenFor == stepAt(i)) and not ns.Engine.view and not spfGuiding()
 end
 -- why the arrow isn't showing, logged when that changes (BeelineDB.why: read from the save after play)
 local lastWhy
@@ -313,6 +315,7 @@ local function hiddenReason(i, s)
   if not ns.db.arrow then return "turned off in settings" end
   if Arrow.hiddenFor and Arrow.hiddenFor == s then return "you right-clicked it" end
   if ns.Engine.view then return "looking at another step (Back / list)" end
+  if spfGuiding() then return "Shortest Path Forever is guiding" end
 end
 
 -- up/down hints only mean something inside a building (floors, stairs); outdoors a height difference is a hill
@@ -357,7 +360,7 @@ local function corpseTarget(i)
   if ns.Nav then ns.Nav.Want({ key = target.key, wx = wx, wy = wy, inst = winst, m = c.m, ghost = true }) end
   f.label:SetText(target.label)
   f.arrow:Show(); f.check:Hide(); f.pulse:Stop(); f.ring:SetAlpha(0)
-  f:SetShown(ns.db.arrow and true or false)
+  f:SetShown(ns.db.arrow and not spfGuiding() and true or false)
   return true
 end
 
@@ -538,6 +541,8 @@ function Arrow.GameSpot(s)
 end
 
 ns.On("FR_LOADED", build)
+-- Shortest Path Forever started or stopped guiding: the arrow shows or steps aside (the same target, not built again)
+ns.On("FR_SPF", function() if f and not (target and target.corpse) then Arrow.SetTarget(ns.Engine.Shown()) end end)
 -- the game's quest markers changed (it marks a quest once you are in its zone, or an objective moved on): a step with
 -- no spot of its own may have one now
 ns.On("QUEST_POI_UPDATE", function()
@@ -566,7 +571,7 @@ local function retarget() if f then Arrow.SetTarget(ns.Engine.Shown(), true); ns
 ns.On("PLAYER_CONTROL_LOST", function() C_Timer.After(1, function() if ns.Is(UnitOnTaxi, "player") then flying = true; retarget() end end) end)
 ns.On("PLAYER_CONTROL_GAINED", function() C_Timer.After(1, function() if flying then flying = false; retarget() end end) end)
 -- a setting changed (Style applied the scale): the place always; the target (a trip search) only for a setting it reads
-Arrow.RETARGET_KEYS = { arrow = true, gameNav = true, smartNext = true, trails = true }
+Arrow.RETARGET_KEYS = { arrow = true, gameNav = true, shortestPath = true, smartNext = true, trails = true }
 ns.On("FR_SETTINGS", function(key)
   if not f then return end
   Arrow.ApplyPos()

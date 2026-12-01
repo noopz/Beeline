@@ -15,6 +15,7 @@ ns.DEFAULTS = {
   showNext = 3,          -- upcoming steps under the current one
   arrow = true,
   arrowScale = 1.0,
+  shortestPath = false,  -- Shortest Path Forever (another addon, if installed) guides you to the card's step (UI/ShortestPath.lua)
   gameNav = true,        -- the game's own navigation marker (in-game navigation) on where the arrow points (UI/GameNav.lua)
   pins = true,
   pinCount = 4,          -- current + next N-1 on the maps

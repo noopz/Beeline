@@ -35,9 +35,11 @@ const VISITS_BLOCK = /\nBeelineVisits = \{\n[\s\S]*?\n\}(?=\n)/g;
 const blocksOf = (src) => [...[...src.matchAll(ZR_BLOCK)].map((m) => [m[0], m[1]]), ...[...src.matchAll(VISITS_BLOCK)].map((m) => [m[0], 'visits'])];
 const packBlocks = (src, shared) => src.replace(ZR_BLOCK, (m, id) => (shared[id] === m ? marker(id) : m)).replace(VISITS_BLOCK, (m) => (shared.visits === m ? marker('visits') : m));
 const marker = (id) => `\n--@zr ${id}@`;
-// a block without the per-class timing fields (a step's dt, dd, qt; s in its g = { ... }): what makes it the same route
+// a block without the per-class timing fields (a step's dt, dd, qt; its grounded why-line g = { ... }, worked out from
+// each plan's own clock: Horde zone:Tanaris:55's Sprinkle hand-in is "transit" for most classes and "opens" for the
+// mages and druids, whose travel differs): what makes it the same route
 const TIMING = /, (?:s|dt|dd|qt) = -?[0-9.]+(?=[ ,}])/g;
-const untimed = (text) => text.replace(TIMING, '');
+const untimed = (text) => text.replace(/, g = \{[^{}]*\}/g, '').replace(TIMING, '');
 const unpack = (src, shared) => src.replace(/\n--@zr ([^@\n]+)@/g, (m, id) => (id in shared ? shared[id] : m));
 // Steps (the design for zones and chains, 3.4 part 1): a faction's plans walk the same trunk, so most of their step
 // lines are word for word the same - 25 MB of main-path steps per faction held 1.4 MB of distinct lines. Each distinct
@@ -122,7 +124,7 @@ for (const [side, plans] of Object.entries(sides)) {
   for (const [id, texts] of Object.entries(seen)) { const [text, n] = [...texts.entries()].sort((a, b) => b[1] - a[1])[0]; if (n > 1) shared[id] = text; }
   // a zone route that differs between plans of one faction is kept in each of them: say so when its steps differ
   // (something class-dependent got into it, and the file grows by a copy per plan). Only the per-class timings told
-  // apart (TIMING: a step's dt, dd, qt and its g's s, from each plan's own clock) is how a tree's plans are: not said.
+  // apart (a step's dt, dd, qt and its g, from each plan's own clock: untimed) is how a tree's plans are: not said.
   // (Those copies stay whole: sharing them would lose each class's timings, and their step lines already go through
   // the shared step lines below.) A dungeon route may differ by design (a class quest for it, above).
   const split = Object.entries(seen).filter(([id, texts]) => id.startsWith('zone:') && new Set([...texts.keys()].map(untimed)).size > 1).map(([id, texts]) => id + ' (' + new Set([...texts.keys()].map(untimed)).size + ' versions)');

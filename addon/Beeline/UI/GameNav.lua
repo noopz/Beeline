@@ -26,7 +26,9 @@ local function api()
   return C_Map and C_Map.SetUserWaypoint and C_Map.GetUserWaypoint and C_Map.ClearUserWaypoint and C_SuperTrack
     and C_SuperTrack.SetSuperTrackedUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates and true or false
 end
-function GameNav.Enabled() return (ns.db and ns.db.gameNav and api()) and true or false end
+-- (off while Shortest Path Forever leads, its option on: the waypoint and the quest focus are its own - UI/ShortestPath.lua)
+local function spfLeads() return ns.ShortestPath and ns.ShortestPath.Leading() end
+function GameNav.Enabled() return (ns.db and ns.db.gameNav and api() and not spfLeads()) and true or false end
 
 local function setCVar(name, v)
   if C_CVar and C_CVar.SetCVar then return pcall(C_CVar.SetCVar, name, v) end
@@ -116,8 +118,28 @@ function GameNav.Setup()
 end
 
 ns.On("FR_LOADED", function() GameNav.Setup() end)
-ns.On("FR_SETTINGS", function()
+ns.On("FR_SETTINGS", function(key)
+  if key == "shortestPath" and not spfLeads() then
+    -- Shortest Path no longer leads: it ends Beeline's journey and takes its waypoint away first; one up after that
+    -- is the player's
+    C_Timer.After(0.5, function()
+      if spfLeads() or not api() then return end
+      local p = current()
+      yours = p and not isMine(p) and true or false
+      mine = nil
+      GameNav.Setup()
+    end)
+    return
+  end
   if GameNav.Enabled() then GameNav.Setup()
+  elseif spfLeads() then
+    -- Shortest Path leads: the route's own waypoint and focus go, the game's marker setting stays as it is
+    if mine and api() and isMine(current()) then pcall(C_Map.ClearUserWaypoint) end
+    if focused and C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID then
+      local ok, now = pcall(C_SuperTrack.GetSuperTrackedQuestID)
+      if ok and now == focused then pcall(C_SuperTrack.SetSuperTrackedQuestID, 0) end
+    end
+    mine, focused = nil, nil
   else
     -- off: the route's waypoint goes; turning it on again turns the game's marker on again
     if mine and api() and isMine(current()) then pcall(C_Map.ClearUserWaypoint) end
@@ -133,7 +155,7 @@ end)
 ns.On("QUEST_POI_UPDATE", function() if GameNav.Enabled() and ns.Arrow then GameNav.Follow(ns.Arrow.Current()) end end)
 -- a waypoint set or cleared: one that isn't the route's is the player's own, until it is gone
 ns.On("USER_WAYPOINT_UPDATED", function()
-  if not api() then return end
+  if not api() or spfLeads() then return end -- (Shortest Path's waypoints are its own: not the player's)
   local p = current()
   if p and not isMine(p) then yours = true; mine = nil
   elseif not p and yours then yours = false; GameNav.Follow(ns.Arrow and ns.Arrow.Current())

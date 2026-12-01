@@ -277,11 +277,26 @@ function BUILD.auto(p)
   confirmButton(p, "Clear the notes", 190, function() if ns.Moments then ns.Moments.Clear() end end, "Deletes the notes kept for bug reports.")
 end
 
+-- Shortest Path Forever (another addon: UI/ShortestPath.lua) guides you to each step: selectable only while it is
+-- installed and enabled; without it the row is greyed out and the line under it says what it needs
+Options.SPF_TIP = "Shortest Path Forever leads you to each step, by its own routes: walks, flights, boats and portals, turn by turn. Beeline's arrow steps aside while it guides. A journey you start yourself comes first."
+Options.SPF_MISSING = "Needs the Shortest Path Forever addon, installed and enabled. Beeline doesn't include it: get it from CurseForge or Wago, then /reload."
+function Options.ShortestPathToggle(p)
+  local b = toggle(p, "Guide with Shortest Path Forever", "shortestPath", Options.SPF_TIP)
+  local have = ns.ShortestPath and ns.ShortestPath.Available()
+  if not have then
+    b:Disable(); b:SetAlpha(0.45)
+    b.missing = note(p, Options.SPF_MISSING, 10, C.dim)
+  end
+  return b
+end
+
 function BUILD.map(p)
   header(p, "Arrow")
   toggle(p, "Waypoint arrow", "arrow")
   slider(p, "Arrow size", "arrowScale", 0.6, 2.5, 0.05, nil, 1, "arrow", "arrow scale bigger smaller")
   toggle(p, "Game's navigation marker", "gameNav", "The game's 3D marker and yards. Focuses the quest you're on.")
+  Options.ShortestPathToggle(p)
   header(p, "Maps")
   toggle(p, "Route pins", "pins")
   slider(p, "Steps pinned", "pinCount", 1, 8, 1, "%d", 4, "pins", "pins map minimap")

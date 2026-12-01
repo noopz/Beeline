@@ -51,7 +51,7 @@ Install, log in, and the plan for your race and class loads by itself. Open any 
 
 Something look wrong? Type `/bee report` and paste what it gives you, with a screenshot, into an issue on GitHub. It's anonymous: no character name, realm or account.
 
-Works alongside Questie.
+Works alongside Questie. Have [Shortest Path Forever](https://github.com/cjber/shortest-path-forever)? Options > Map > *Guide with Shortest Path Forever* lets it lead you to each step (it is a separate addon, not included).
 
 ## Links
 

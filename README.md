@@ -16,6 +16,10 @@ The **?** on the card says why it picked a step, and the game's 3D navigation ma
 the card's left side opens your route, Where to?, the side trips and the quest log check, each with its count (the
 tab beside it folds it away).
 
+Have [Shortest Path Forever](https://github.com/cjber/shortest-path-forever)? Turn on *Guide with Shortest Path Forever* (Options > Map) and it leads
+you to each step with its own routes. It is a separate addon: Beeline doesn't include it, and the option is greyed out
+without it.
+
 ![The card, step by step](docs/img/card.gif)
 
 ## Pick your own zone

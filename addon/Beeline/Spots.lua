@@ -32,6 +32,10 @@ Spots.NEAR_YD = 200 -- back within this of the plan's spot: the plan's spot agai
 Spots.MOVE_YD = 60  -- a moved spot follows the marker only when the marker moved more than this (objectives done shift it)
 Spots.R = 40        -- the moved step's radius at least this (the marker is the middle of an area, not a spawn)
 Spots.DELAY = 0.25  -- seconds: a burst of events is one look
+-- quests whose game marker is known not to be the objective's place (tools/poi-reviewed.json, reviewed against Wowhead
+-- Forever's spawns): the plan's spot stays. Cleansing Winds (Mount Hyjal): the marker at 43.0,37.2 has no Mountain
+-- Squallclimber near it; the plan's spot (by Marn Euhorn, from Wowhead Forever's 47 spawns) is right
+Spots.WRONG = { [92017] = true }
 Spots.gen = 0       -- bumped on every move (tests, /bee why)
 Spots.looks = 0     -- looks taken (tests, perf)
 
@@ -131,7 +135,7 @@ function Spots.Resolve()
     local function markers(m) local t = maps[m]; if t == nil then t = markersOn(m) or false; maps[m] = t end; return t or nil end
     for q in pairs(logQuests()) do
       local Q = S.Quest(q)
-      if Q and Q.on and not Q.complete then
+      if Q and Q.on and not Q.complete and not Spots.WRONG[q] then
         local by
         for _, j in ipairs(E.ObjStepsOf(q)) do
           local s = list[j]
