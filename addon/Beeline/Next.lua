@@ -1327,6 +1327,7 @@ end
 -- Otherwise it is picked up later, passing back through town: no need to stop now. Shared with replay.js's HEADS-OUT
 -- (Moments.HeadsOutKind), so the card's rule and the check agree.
 Next.PF_WALK_YD = 40
+function Next.FitsAny() return true end -- (Next.PickupFirst's fits when a slot is sure: see choosePick)
 function Next.TownPickupNeeded(i, j, planned)
   local E = ns.Engine
   local list = BeelineData and BeelineData.steps
@@ -2066,8 +2067,14 @@ local function choosePick(c)
   end
   -- before you head out, the quests this town gives you (Next.PickupFirst): their work can be done on the same trip out.
   -- from: the step the card would show -> true when that pick-up is the pick now
+  -- (a slot for it: one the window leaves, or - when the card heads out to a hand-in - the one that hand-in frees on the
+  -- way: the window's own pick-ups come after it. The forced solve below checks an order fits the log. At 39/40 the
+  -- window's far pick-up held the last slot and the card walked past The Stolen Journal's giver to Grund and Gozwin's
+  -- hand-in - mutate --play 7, m7-gnome_warlock-1074, HEADS-OUT)
   local function pickupFirst(from)
-    local j = c.roomInLog and Next.rules.pickupFirst and Next.PickupFirst(list, planned, from, px, py, pinst, c.fits)
+    local fs = from and byStep[from]
+    local fits = (fs and (fs.load or 0) < 0) and Next.FitsAny or c.fits
+    local j = c.roomInLog and Next.rules.pickupFirst and Next.PickupFirst(list, planned, from, px, py, pinst, fits)
     if not j then return false end
     if not byStep[j] then c.add(j, {}) end
     local stop = byStep[j]

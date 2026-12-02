@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.8.2 - 2026-12-01
+- Mount Hyjal: Bark Bite is back on the route, and The Dying Ancients and Fine Feathered Friend after it. The quest data had it as killing Fraxinus, so it was treated as an elite quest and left out; you soothe him instead. The Dying Ancients now shows where Sunderbark is.
+- Mount Hyjal: every quest checked against Wowhead Forever and the game's own quest markers. The Horde Sawyer chain and the Praise quests come in the right order, Rocket Gnomes has its giver and hand-in, and the Hyjal Owls, the Deadwood mobs and the Blackthorne Outrunners are where they really are (the data had one spot each).
+- Card: with one quest-log slot left, a quest giver right beside you comes before a hand-in further away. The hand-in frees the slot on the way, so there's room for both.
+- Card: skipping a quest also drops what needs it. Skipping Call of Earth's second part left the third part's pick-up on the card, which you couldn't take.
+
 ## 3.8.1 - 2026-12-01
 - Clients in other languages: no more squares in the text. The card, the route window, the options and the plans used a middle dot as a separator, and an ellipsis to shorten long objective lines; the default font on some clients has neither and drew a square. Beeline's own text is now plain: a hyphen and three dots. Thanks to Shenn1 for the report.
 - Card: "Do this step". While you look at another step (click it in the list or on the card), a button beside "Back to current step" makes it your current step: the card stays on it until it's done or you skip it, and nothing before it is skipped. It works for a step the card passed too (it thought you were past it, or you skipped it by mistake). A step the game has as done stays done, and the card says so. Undo takes it back. Thanks to numetalkid for asking.

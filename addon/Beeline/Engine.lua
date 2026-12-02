@@ -999,9 +999,15 @@ local function cutQuest(q, depth)
   -- (an exclusive alternative of it you have or did shuts it, so what needs it goes too)
   local ex = ns.QUEST_EX and ns.QUEST_EX[q]
   if ex then for k = 1, #ex do if State.IsCompleted(ex[k]) or State.OnQuest(ex[k]) then return true end end end
-  local a = (planIndex()).accept[q]
+  local pi = planIndex()
+  local a = pi.accept[q]
   if a and ns.char.skipped[key(a)] then return true end
   if ns.char.skipQ and ns.char.skipQ[q] then return true end
+  -- (a copy the plan never takes, of a quest it takes from another giver - QUEST_EX: another town's or another race's -
+  -- stands or falls with the plan's copy: no step on the route offers it. A Tauren who skipped Call of Earth's second
+  -- part was sent to the third's pick-up, still open by "one of" the Orc and Troll copy - mutate --play 8,
+  -- m8-tauren_shaman-1191, DEAD-END)
+  if not a and ex then for k = 1, #ex do if pi.accept[ex[k]] then return cutQuest(ex[k], depth) end end end
   return depth < 12 and Engine.ChainCut(q, depth + 1) or false
 end
 -- (a quest the game showed you on offer - a giver listed it, or the map's "!" - is offered whatever the quest data says
