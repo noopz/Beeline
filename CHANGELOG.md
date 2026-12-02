@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.8.3 - 2026-12-02
+- Card: the quests right where you're standing come before the card sends you away. A level 7 Skyborne in Shen'dar Village was sent to the city in the south with four quest givers beside them that the plan came back for later. Now the card takes the pick-ups for its next return here first (within 20 minutes of the plan, givers within 100 yards). Thanks Gisborne for the report.
+
 ## 3.8.2 - 2026-12-01
 - Mount Hyjal: Bark Bite is back on the route, and The Dying Ancients and Fine Feathered Friend after it. The quest data had it as killing Fraxinus, so it was treated as an elite quest and left out; you soothe him instead. The Dying Ancients now shows where Sunderbark is.
 - Mount Hyjal: every quest checked against Wowhead Forever and the game's own quest markers. The Horde Sawyer chain and the Praise quests come in the right order, Rocket Gnomes has its giver and hand-in, and the Hyjal Owls, the Deadwood mobs and the Blackthorne Outrunners are where they really are (the data had one spot each).

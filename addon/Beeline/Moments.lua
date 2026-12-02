@@ -206,30 +206,46 @@ function Moments.HeadsOutKind(i, j) return ns.Next.TownPickupNeeded(i, j) end
 -- sent out while the plan picks up a quest here -> tag, why (as tools/replay.js's HEADS-OUT and the rule the card
 -- follows, Next.PickupFirst: from the plan's own step on, up to 60 steps, this visit only - stopping at a flight, a
 -- hearth, a boat or the first step with a known spot over 600 yd; a pick-up offered now, prerequisites and all,
--- Engine.Available). Not a verdict with the live solve off (the plan's order is then the card's) or while something
--- holds the card (a step you chose, one your kills count for)
+-- Engine.Available - and the pick-ups of the plan's return here, Next.ReturnPickup: sent out by a step across the zone,
+-- a pick-up or a hearth too). Not a verdict with the live solve off (the plan's order is then the card's) or while
+-- something holds the card (a step you chose, one your kills count for)
 function Moments.CheckHeadsOut(i)
   local E, S = ns.Engine, ns.State
   local list = BeelineData and BeelineData.steps
   local s = i and list and list[i]
-  if not s or s.k == "accept" then return nil end
+  if not s then return nil end
   if ns.Next and ns.Next.Enabled and not ns.Next.Enabled() then return nil end
   if E.Holding and E.Holding(true) then return nil end
   local NEAR, FAR = (ns.Next and ns.Next.HERE_YD) or Moments.NEAR, (ns.Next and ns.Next.HERE_FAR) or 600
   local y0 = yardsTo(s)
-  if not (s.unknown or y0 == -1 or (y0 and y0 > Moments.AWAY)) then return nil end
+  local trip = E.IsTrip(s)
+  if not (trip or s.unknown or y0 == -1 or (y0 and y0 > Moments.AWAY)) then return nil end
   if S.LogCount and S.MaxLog and S.LogCount() >= S.MaxLog() then return nil end
   local from = E.planned or i
-  for j = from, math.min(#list, from + 60) do
-    local t = list[j]
-    if ns.Engine.IsTrip(t) then break end
-    local y = (t.m and not t.unknown) and yardsTo(t) or nil
-    if j > from and t.m and not t.unknown and (not y or y < 0 or y > FAR) then break end
-    if j ~= i and t.k == "accept" and t.q and E.Status(j) == "todo" and (not E.Available or E.Available(j)) and not (ns.Avail and ns.Avail.Unavailable(t.q))
-      and not (ns.Nope and ns.Nope(t.q)) and not (E.Outlevelled and E.Outlevelled(t)) and y and y >= 0 and y <= NEAR then
-      local hard, why = Moments.HeadsOutKind(i, j)
-      if not hard then return nil end
-      return "heads-out", string.format("sends you out (%s %s) while %s is picked up here, %d yd: %s", tostring(s.k), tostring(s.name or s.text or ""), tostring(t.name or "?"), math.floor(y), why)
+  if s.k ~= "accept" and not trip then
+    for j = from, math.min(#list, from + 60) do
+      local t = list[j]
+      if ns.Engine.IsTrip(t) then break end
+      local y = (t.m and not t.unknown) and yardsTo(t) or nil
+      if j > from and t.m and not t.unknown and (not y or y < 0 or y > FAR) then break end
+      if j ~= i and t.k == "accept" and t.q and E.Status(j) == "todo" and (not E.Available or E.Available(j)) and not (ns.Avail and ns.Avail.Unavailable(t.q))
+        and not (ns.Nope and ns.Nope(t.q)) and not (E.Outlevelled and E.Outlevelled(t)) and y and y >= 0 and y <= NEAR then
+        local hard, why = Moments.HeadsOutKind(i, j)
+        if not hard then return nil end
+        return "heads-out", string.format("sends you out (%s %s) while %s is picked up here, %d yd: %s", tostring(s.k), tostring(s.name or s.text or ""), tostring(t.name or "?"), math.floor(y), why)
+      end
+    end
+  end
+  -- (the plan's return here: it sends you away and back for these)
+  local N = ns.Next
+  local HBD = LibStub and LibStub("HereBeDragons-2.0", true)
+  if N and N.rules and N.rules.returnPickup and N.ReturnPickup and HBD then
+    local px, py, pinst = HBD:GetPlayerWorldPosition()
+    local j = px and N.ReturnPickup(list, from, px, py, pinst)
+    local t = j and j ~= i and list[j]
+    if t and not (ns.Avail and ns.Avail.Unavailable(t.q)) then
+      local y = yardsTo(t) or 0
+      return "heads-out", string.format("sends you out (%s %s) while %s is picked up here, %d yd: the plan comes back here for it (step %d)", tostring(s.k), tostring(s.name or s.text or ""), tostring(t.name or "?"), math.floor(y), j)
     end
   end
   return nil

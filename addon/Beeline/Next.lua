@@ -34,7 +34,7 @@ Next.BAG_PRIZE = { [0] = 900, [1] = 500, [2] = 300, [3] = 200, [4] = 120, [5] = 
 
 function Next.Enabled() return ns.db and ns.db.smartNext ~= false end
 -- the special rules on top of the solve, each one switch (measured with the pick audit: tools/pick-audit.js --addon)
-Next.rules = { behindTravel = true, behindAhead = true, localBlock = true, hereBlock = true, visitNear = true, visitHere = true, pickupFirst = true, behind = true, belowFloor = true, ownAtFrom = true,
+Next.rules = { behindTravel = true, behindAhead = true, localBlock = true, hereBlock = true, visitNear = true, visitHere = true, pickupFirst = true, returnPickup = true, behind = true, belowFloor = true, ownAtFrom = true,
   commit = true } -- (commit: Next.commit, the card holds the work it shows - docs/research/live-routing.md)
 
 local wpos = ns.Util.WPos
@@ -1359,33 +1359,99 @@ function Next.TownPickupNeeded(i, j, planned)
   return true, "the plan sends you back here for it"
 end
 
+-- The plan's next return to where you stand (Next.ReturnHere): the plan heads out - a trip (a hearth, a flight) or its
+-- steps beyond Next.HERE_FAR of you - and comes back here soon, within Next.RETURN_SECS of its own clock (the steps'
+-- dt; Next.RETURN_STEPS steps for a plan without it). -> the first and the last step of that return (its run of steps
+-- until the next trip or step beyond Next.HERE_FAR), or nil. Its pick-ups within Next.RETURN_YD of you - givers
+-- around you, not across town - are what the plan sends you back here for. Zephras Isle (skyborne, level 7): the plan hearthed from Shen'dar Village to the city in the
+-- south for Eluvi'ana and Blood Tithe, then walked back for the four pick-ups around the player there.
+Next.RETURN_SECS, Next.RETURN_STEPS, Next.RETURN_YD = 1200, 12, 100
+function Next.ReturnHere(list, planned, px, py, pinst)
+  if not (px and list and planned and list[planned]) then return nil end
+  local E = ns.Engine
+  local function d2(s) local w = wpos(s); return w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 or nil end
+  local far2, here2 = Next.HERE_FAR ^ 2, Next.HERE_YD ^ 2
+  local last = math.min(#list, planned + Next.REJOIN_SCAN)
+  local out, secs, clocked, first = false, 0, false, nil
+  for j = planned, last do
+    local s = list[j]
+    if first then
+      if isTrip(s) then return first, j - 1 end
+      if s.m and not s.unknown then local dd = d2(s); if not dd or dd > far2 then return first, j - 1 end end
+    else
+      if j > planned and E.Status(j) ~= "done" then
+        local dt = tonumber(s.dt)
+        if dt then clocked = true; secs = secs + dt end
+      end
+      if (clocked and secs > Next.RETURN_SECS) or (not clocked and j - planned > Next.RETURN_STEPS) then return nil end
+      if isTrip(s) then out = true
+      elseif s.m and not s.unknown and E.Status(j) ~= "done" then
+        local dd = d2(s)
+        if not dd or dd > far2 then out = true
+        elseif out and dd <= here2 then first = j end
+      end
+    end
+  end
+  if first then return first, last end
+  return nil
+end
+
 -- Pick-ups before heading out: a quest taken now is worked on the same trip out. When the card's pick takes you away
 -- (beyond Next.HERE_YD, or to work with no known spot), the quests the plan picks up in this town before its next trip -
 -- offered now, givers within Next.HERE_YD of you - come first, nearest first. -> that pick-up, or nil
+-- And the pick-ups of the plan's return here (Next.ReturnHere, rule returnPickup): the plan sends you away and back
+-- for them - near beats far, the card never walks you off past quests offered at your feet that the plan comes back for.
 -- fits(j) (optional): the pick-up has a log slot - the solve's window holds it, or room is left past the window's own
 -- (a giver with no slot is no must-stop).
+local function townPickupOk(E, s, j, fits)
+  return s.k == "accept" and s.q and E.Status(j) == "todo" and (not E.Available or E.Available(j)) and not (ns.Nope and ns.Nope(s.q))
+    and not (E.Outlevelled and E.Outlevelled(s)) and (not fits or fits(j)) and not Next.GiverOff(s)
+end
+-- the pick-ups of the plan's return here (above) a player feels left -> nearest index, its squared yards; or nil
+function Next.ReturnPickup(list, planned, px, py, pinst, fits)
+  local r0, r1 = Next.ReturnHere(list, planned, px, py, pinst)
+  if not r0 then return nil end
+  local E, best, bd = ns.Engine, nil, nil
+  for j = r0, r1 do
+    local s = list[j]
+    if townPickupOk(E, s, j, fits) then
+      local w = wpos(s)
+      local dd = w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 or nil
+      if dd and dd <= Next.RETURN_YD ^ 2 and (not bd or dd < bd) then best, bd = j, dd end
+    end
+  end
+  return best, bd
+end
 function Next.PickupFirst(list, planned, pick, px, py, pinst, fits)
   if not (px and list and planned and list[planned]) then return nil end
   local E = ns.Engine
   local function d2(s) local w = wpos(s); return w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 or nil end
   local p = pick and list[pick]
-  if p and p.k == "accept" then return nil end
   local pd = p and d2(p)
   if p and pd and pd <= Next.HERE_YD ^ 2 then return nil end -- (the card's stop is right here: no heading out yet)
   local best, bd
-  for j = planned, math.min(#list, planned + Next.REJOIN_SCAN) do
-    local s = list[j]
-    if isTrip(s) then break end
-    -- (this visit only: a step with a known spot beyond Next.HERE_FAR ends it; a later visit here waits)
-    if j > planned and s.m and not s.unknown then local dd = d2(s); if not dd or dd > Next.HERE_FAR ^ 2 then break end end
-    if s.k == "accept" and s.q and E.Status(j) == "todo" and (not E.Available or E.Available(j)) and not (ns.Nope and ns.Nope(s.q))
-      and not (E.Outlevelled and E.Outlevelled(s)) and (not fits or fits(j)) and not Next.GiverOff(s)
-      -- (only one you'd walk past or come back for: picked up later passing back through town, it needn't come first -
-      -- the pick audit found the town pick-up first lost time, kept for these it finds what a player feels)
-      and Next.TownPickupNeeded(pick or planned, j, planned) then
-      local dd = d2(s)
-      if dd and dd <= Next.HERE_YD ^ 2 and (not bd or dd < bd) then best, bd = j, dd end
+  -- (a pick-up across the zone heads out too - only the return's pick-ups then: this visit's own before it are the
+  -- solve's to order, as they were. Blood Tithe's giver 870 yd south, the plan's next step, sent a level 7 skyborne out
+  -- of Shen'dar Village past four givers the plan came back for)
+  if not (p and p.k == "accept") then
+    for j = planned, math.min(#list, planned + Next.REJOIN_SCAN) do
+      local s = list[j]
+      if isTrip(s) then break end
+      -- (this visit only: a step with a known spot beyond Next.HERE_FAR ends it; the plan's return here is below)
+      if j > planned and s.m and not s.unknown then local dd = d2(s); if not dd or dd > Next.HERE_FAR ^ 2 then break end end
+      if townPickupOk(E, s, j, fits)
+        -- (only one you'd walk past or come back for: picked up later passing back through town, it needn't come first -
+        -- the pick audit found the town pick-up first lost time, kept for these it finds what a player feels)
+        and Next.TownPickupNeeded(pick or planned, j, planned) then
+        local dd = d2(s)
+        if dd and dd <= Next.HERE_YD ^ 2 and (not bd or dd < bd) then best, bd = j, dd end
+      end
     end
+  end
+  -- (-> the pick-up, and true when it is the return's)
+  if not best and Next.rules.returnPickup then
+    best = Next.ReturnPickup(list, planned, px, py, pinst, fits)
+    return best, best ~= nil
   end
   return best
 end
@@ -1925,8 +1991,11 @@ local function solveStops(c)
   -- the plan's step; a must stop only with a slot left after the window's own, or no order fits)
   local byStep, cap = c.byStep, c.cap
   c.fits = function(j) return byStep[j] ~= nil or c.wload < cap end
-  local pf = c.roomInLog and Next.rules.pickupFirst and Next.PickupFirst(list, c.planned, c.planned, px, py, pinst, c.fits)
+  local pf, back = nil, false
+  if c.roomInLog and Next.rules.pickupFirst then pf, back = Next.PickupFirst(list, c.planned, c.planned, px, py, pinst, c.fits) end
   if pf and not byStep[pf] then c.add(pf, { plan = pf }); c.wload = c.wload + 1 end
+  -- (one the plan comes back here for says so on the card: "pick it up before you head out")
+  if pf and back and byStep[pf] then byStep[pf].pickupFirst = true end
   c.pf = pf
   if #c.stops == 0 then return false end
   -- (the hearthstone from here: not with one of the plan's stops around you - Engine.HearthOk)
