@@ -680,7 +680,7 @@ end
 
 -- from = { m, x, y }, to = { m, x, y, name } -> legs { { how = "ride"|"fly"|"boat", m, x, y (where to go), text } }, seconds
 -- opts.ground: on foot only (no flights, boats, spells or hearthstone) - what the same trip takes without them
--- opts.hearth = false: without your hearthstone
+-- opts.hearth = false: without your hearthstone; opts.spells = false: without a class teleport
 -- (G: the graph Travel.Plan already looked up for the same call)
 local function planTrip(from, to, opts, G)
   local ground = opts and opts.ground
@@ -725,11 +725,13 @@ local function planTrip(from, to, opts, G)
   if a.w[3] == b.w[3] and (a.m == b.m or not netMaps[a.m] or not netMaps[b.m]) and not gated(a, b) and (a.m == b.m or not (risky(a.m) or risky(b.m))) then
     edge(1, 2, d(a, b) * Travel.OFFNET / Travel.Speed(), "ride")
   end
-  -- a class spell that takes you somewhere from anywhere (Teleport: Moonglade): one way, from where you stand
+  -- a class spell that takes you somewhere from anywhere (Teleport: Moonglade): one way, from where you stand - the cast
+  -- and the load screen after it, as the hearth's (opts.spells = false: without them, for the check after the search)
   local myLevel = (UnitLevel and UnitLevel("player")) or 1
+  local spells = not ground and not (opts and opts.spells == false)
   for _, sp in ipairs(Travel.SPELLS) do
     local v = idx["dock-" .. sp.dock]
-    if v and not ground and sp.class == myClass and myLevel >= (sp.level or 1) and forSide(sp.faction, side) and N[v].m ~= from.m then push(1, { v, sp.cast or 10, "spell" }); N[v].spellSay = sp.say end
+    if v and spells and sp.class == myClass and myLevel >= (sp.level or 1) and forSide(sp.faction, side) and N[v].m ~= from.m then push(1, { v, (sp.cast or 10) + Travel.HEARTH_LOAD, "spell" }); N[v].spellSay = sp.say end
   end
   -- your hearthstone, when it is ready: from wherever you are to your inn - the cast, the load screen and its cooldown's
   -- price (Travel.HearthValue), so it wins only when it saves at least that much
@@ -804,6 +806,23 @@ local function planTrip(from, to, opts, G)
     end
   end
   if dist[2] == math.huge then return nil end
+  -- a teleport first must also be quicker on the clock than the best trip without one. Its flight onward counts at
+  -- Travel.AFK_WEIGHT, so "Teleport: Moonglade, fly back to Feralas" can cost less playing time than the ride and the
+  -- flight from where you stand while taking minutes longer - after every quest, back to where you were. A teleport
+  -- that saves real time (crossing a continent, Winterspring to Moonglade) stays.
+  if spells then
+    local v1 = 2
+    while prev[v1] and prev[v1] ~= 1 do v1 = prev[v1] end
+    if how[v1] == "spell" then
+      local o2 = { spells = false }
+      if opts then for k, val in pairs(opts) do if k ~= "spells" then o2[k] = val end end end
+      local alt = { Travel.Plan({ m = from.m, x = from.x, y = from.y, w = from.w }, { m = to.m, x = to.x, y = to.y, name = to.name, stop = to.stop, w = to.w }, o2) }
+      local al = alt[1]
+      -- (a hearth's seconds hold its cooldown's price: the real time is without it)
+      local real = alt[2] and (alt[2] - ((al and al[1] and al[1].how == "hearth") and Travel.HearthValue() or 0))
+      if al and real and real <= secs[2] then return alt[1], alt[2], alt[3], alt[4], alt[5] end
+    end
+  end
   -- walk back from the target: the hops in order; consecutive rides are one ride (through the crossings)
   local chain = {}
   local v = 2
@@ -1032,7 +1051,7 @@ function Travel.Plan(from, to, opts)
     planEnv = P
   end
   local key = P.key .. "|" .. tostring(from.m) .. "|" .. tostring(from.x) .. "|" .. tostring(from.y) .. "|" .. tostring(to.m) .. "|" .. tostring(to.x)
-    .. "|" .. tostring(to.y) .. "|" .. tostring(to.name) .. "|" .. tostring(to.stop)
+    .. "|" .. tostring(to.y) .. "|" .. tostring(to.name) .. "|" .. tostring(to.stop) .. ((opts and opts.spells == false) and "|nospell" or "")
   local hit = frameMemo[key]
   if hit then
     from.w = from.w or world(from.m, from.x, from.y); to.w = to.w or world(to.m, to.x, to.y) -- (as the search leaves them)

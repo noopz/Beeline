@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.9.1 - 2026-12-02
+- Druids: the card no longer sends you to Moonglade by Teleport only to fly straight back. A teleport counted as almost free (its cast, no loading screen), so a druid doing the Sunken Temple quests in Un'Goro was sent Teleport: Moonglade, then a long flight to Feralas, after every quest. A class teleport is now priced with its loading screen and is used only when it really is faster on the clock. Thanks Gisborne for the report.
+
 ## 3.9.0 - 2026-12-02
 - Every plan rebuilt on QuestieDB 1.1.8. Alliance plans reach 60 about 5 hours sooner, Horde plans 1.5-3.5 hours sooner, still with no grinding.
 - Mount Hyjal: you do nearly every quest in the zone, area by area from Bluebell up to the summit, instead of hopping across the mountain. The Moonglade trip for the Pact comes along.
