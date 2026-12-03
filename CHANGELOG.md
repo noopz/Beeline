@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.9.0 - 2026-12-02
+- Every plan rebuilt on QuestieDB 1.1.8. Alliance plans reach 60 about 5 hours sooner, Horde plans 1.5-3.5 hours sooner, still with no grinding.
+- Mount Hyjal: you do nearly every quest in the zone, area by area from Bluebell up to the summit, instead of hopping across the mountain. The Moonglade trip for the Pact comes along.
+- Mount Hyjal: the Barkskin Burrow quests are a reputation grind, so they're optional now: the card offers them (Yes/Skip) and they never count toward reaching 60.
+- Steps with no known spot use the game's own quest marker.
+- Zephras Isle: the start no longer walks to the city in the south and back; Shen'dar Village's quests come first. The Ancient Hilt and Eluvi'ana are done while you're in the city anyway.
+- Card: a finished hand-in about as close as a new pick-up comes first when the pick-up isn't on the way.
+- Searing Gorge uses the simpler map line for now (the detailed one went the long way round the Cauldron).
+
 ## 3.8.3 - 2026-12-02
 - Card: the quests right where you're standing come before the card sends you away. A level 7 Skyborne in Shen'dar Village was sent to the city in the south with four quest givers beside them that the plan came back for later. Now the card takes the pick-ups for its next return here first (within 20 minutes of the plan, givers within 100 yards). Thanks Gisborne for the report.
 

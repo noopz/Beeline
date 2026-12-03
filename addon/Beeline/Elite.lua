@@ -5,6 +5,9 @@
 --   - a plan step of one is done for the plan (Engine statusRaw, Elite.OffPlan): not in your log, or in it and not kept;
 --   - near you (Elite.NEAR_YD of its giver as you pass, of its work or hand-in when you hold it) the card asks: headline
 --     "Elite: <quest>", sub-line "Group quest - do it?", buttons Yes and Skip.
+--   - the optional reputation quests of a zone script ride the same list (e[17]: the reputation's name; Mount Hyjal's
+--     Barkskin Burrow, the user 2026-12-01: "the burrow ones since that's a rep grind that we should flag as optional"):
+--     "Barkskin Burrow: <quest>", "Reputation quest - do it?"; one below the standing it needs isn't offered (Avail).
 --   - Yes (Elite.Yes): kept (ns.char.eliteKeep). Its real stops join your route where they cost least (Engine.InsertStop,
 --     as a finished quest's hand-in does): the pick-up at its giver unless it is in your log, each objective not yet done
 --     at its spot, then the hand-in. From then on they are steps like any other (card, list, pins, arrow). A plan with
@@ -114,14 +117,21 @@ function Elite.Suggest()
   return best
 end
 -- the card's words: headline, sub-line (one short question; the buttons are Yes and Skip)
+-- (an optional reputation quest, its reputation's name in e[17]: "Barkskin Burrow: <quest>", "Reputation quest - do it?")
 function Elite.Words(s)
-  return "Elite: " .. s.name, (s.kind == "turnin" and ns.State.QuestReady(s.q)) and "Group quest, done - hand it in?" or "Group quest - do it?"
+  local e = ns.ELITE_QUESTS and ns.ELITE_QUESTS[s.q]
+  local done = s.kind == "turnin" and ns.State.QuestReady(s.q)
+  if e and e[17] then return e[17] .. ": " .. s.name, done and "Reputation quest, done - hand it in?" or "Reputation quest - do it?" end
+  return "Elite: " .. s.name, done and "Group quest, done - hand it in?" or "Group quest - do it?"
 end
+-- the words for a stop you said Yes to (a group quest, or an optional reputation one)
+local function kindWords(q) local e = ns.ELITE_QUESTS and ns.ELITE_QUESTS[q]; return (e and e[17]) and "a reputation quest" or "a group quest" end
 
 ----------------------------------------------------------------------------------------------------------------
 -- Yes: the quest's stops on your route, where they cost least
 ----------------------------------------------------------------------------------------------------------------
 Elite.NOTE = "A group quest you said Yes to."
+Elite.NOTE_REP = "A reputation quest you said Yes to (optional: not counted toward 60)."
 Elite.TOGETHER_YD = 300 -- yards: a stop goes right after the quest's stop before it unless elsewhere saves more than this
 -- you stand by the stop: within NEAR_YD of it, by world position
 local function hereFirst(step, px, py, pinst)
@@ -140,9 +150,9 @@ local function fit(q, list, px, py, pinst)
   local on = S.OnQuest(q)
   local ready = on and S.QuestReady(q)
   local added, after = 0, nil -- after: the last stop added or found (the next one goes after it)
-  local why = "a group quest you said Yes to (" .. e[1] .. "): where it costs least"
+  local why = kindWords(q) .. " you said Yes to (" .. e[1] .. "): where it costs least"
   local function put(step, spots)
-    step.q, step.name, step.level, step.inserted, step.elite, step.note = q, e[1], e[2], true, true, Elite.NOTE
+    step.q, step.name, step.level, step.inserted, step.elite, step.note = q, e[1], e[2], true, true, e[17] and Elite.NOTE_REP or Elite.NOTE
     local minI = after and after + 1 or nil
     -- (of an objective's spots, the cheapest: priced dry first)
     if spots and #spots > 1 then
@@ -169,12 +179,12 @@ local function fit(q, list, px, py, pinst)
       if base then
         local _, cAny = E.InsertStop(step, px, py, pinst, { dry = true })
         local atNow, cNow = E.InsertStop(step, px, py, pinst, { dry = true, maxIndex = base })
-        if atNow and cNow and (not cAny or cNow <= cAny + Elite.TOGETHER_YD) then opts = { at = atNow, why = "a group quest you said Yes to (" .. e[1] .. "): you are by it" } end
+        if atNow and cNow and (not cAny or cNow <= cAny + Elite.TOGETHER_YD) then opts = { at = atNow, why = kindWords(q) .. " you said Yes to (" .. e[1] .. "): you are by it" } end
       end
     elseif minI then
       local _, cAny = E.InsertStop(step, px, py, pinst, { dry = true, minIndex = minI })
       local atNext, cNext = E.InsertStop(step, px, py, pinst, { dry = true, minIndex = minI, maxIndex = minI })
-      if atNext and cNext and (not cAny or cNext <= cAny + Elite.TOGETHER_YD) then opts = { at = atNext, why = "a group quest you said Yes to (" .. e[1] .. "): with its other stops" } end
+      if atNext and cNext and (not cAny or cNext <= cAny + Elite.TOGETHER_YD) then opts = { at = atNext, why = kindWords(q) .. " you said Yes to (" .. e[1] .. "): with its other stops" } end
     end
     local n0 = #list
     local at = E.InsertStop(step, px, py, pinst, opts)

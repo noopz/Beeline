@@ -19,7 +19,11 @@
 -- once per burst, never per frame or per kill: the quests in your log (read once per log change by State), the plan's
 -- objective steps of each (Engine.ObjStepsOf, indexed per list), one GetQuestsOnMap per map they are on. A spot that
 -- moves marks the list changed (Engine.StepsChanged) and drops what was priced from the old spot.
--- What the game showed is kept for the planner: Learn.NotePoi (BeelineDB.learn.poi, tools/learn-poi.js).
+-- A step whose work the quest data has no place for (s.unknown: the planner put it at the giver) takes the game's marker
+-- whenever the game marks its quest on that map (Mount Hyjal's Summit Sentries, Blind Vengeance, The Experimental
+-- Method...: the user, 2026-12-01, game-api-first); it stays an unknown step (done when the quest is ready), with a place.
+-- What the game showed is kept for the planner: Learn.NotePoi (BeelineDB.learn.poi, tools/learn-poi.js). Every marker of an unknown
+-- step is kept, the others when far from the plan's spot.
 local _, ns = ...
 local pcall = ns.PCall or pcall -- (a job never pauses under it: Core.lua)
 local Spots = {}
@@ -101,6 +105,8 @@ function Spots.PlanSpot(s)
   return s and s.x, s and s.y
 end
 function Spots.Moved(s) return s and s.planSpot ~= nil or false end
+-- a step with a place on its map: not an unknown one, or one the game's marker placed (Map button, trips)
+function Spots.Known(s) return s ~= nil and (not s.unknown or s.planSpot ~= nil) end
 
 local function say(q, s, x, y, d)
   if not ns.Why then return end
@@ -136,15 +142,37 @@ function Spots.Resolve()
     for q in pairs(logQuests()) do
       local Q = S.Quest(q)
       if Q and Q.on and not Q.complete and not Spots.WRONG[q] then
-        local by
+        local by, unk
         for _, j in ipairs(E.ObjStepsOf(q)) do
           local s = list[j]
-          if s and s.m and s.x and s.y and not s.unknown and not (E.InsideOf and E.InsideOf(s)) then
+          if s and s.m and s.x and s.y and s.unknown then
+            -- work the quest data has no place for (an unknown step, at its giver): the game's marker is its place
+            unk = unk or {}; unk[#unk + 1] = s
+          elseif s and s.m and s.x and s.y and not (E.InsideOf and E.InsideOf(s)) then
             local ob = E.ObjectiveFor and E.ObjectiveFor(s)
             if not (ob and ob.finished) then
               by = by or {}
               local g = by[s.m]; if not g then g = {}; by[s.m] = g end
               g[#g + 1] = s
+            end
+          end
+        end
+        -- an unknown step goes by the game's marker whenever the game marks the quest on its map (the giver it stands at
+        -- is no place of the work: Summit Sentries' stones, Blind Vengeance's tower), and the marker is kept for the
+        -- planner (learn-poi.js: a place for the work the quest data lacks)
+        for _, s in ipairs(unk or {}) do
+          local p = (markers(s.m) or {})[q]
+          if p then
+            local d = s.planSpot and yd(s.m, s.x, s.y, p[1], p[2])
+            if not s.planSpot or (d and d > Spots.MOVE_YD) then
+              local px, py = Spots.PlanSpot(s)
+              place(s, p[1], p[2]); changed = true; say(q, s, p[1], p[2], yd(s.m, px, py, p[1], p[2]))
+            end
+            local nk = q .. ":" .. s.m .. ":" .. math.floor(p[1] * 200) .. ":" .. math.floor(p[2] * 200)
+            if not noted[nk] and ns.Learn and ns.Learn.NotePoi then
+              noted[nk] = true
+              local px, py = Spots.PlanSpot(s)
+              ns.Learn.NotePoi(q, s.m, p[1], p[2], px, py)
             end
           end
         end

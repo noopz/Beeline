@@ -23,7 +23,6 @@ BeelineMeshIndex = {
   [1424] = "Beeline_MeshEK", -- Hillsbrad Foothills: 2.1 MB unpacked (+0.4 MB packed, with its continent's; 357 falls, +0.15 MB as a ghost), audit 61/61
   [1425] = "Beeline_MeshEK", -- The Hinterlands: 3.4 MB unpacked (+0.6 MB packed, with its continent's; 851 falls, +0.35 MB as a ghost), audit 59/60
   [1426] = "Beeline_MeshEK", -- Dun Morogh: 3.7 MB unpacked (+0.7 MB packed, with its continent's; 992 falls, +0.40 MB as a ghost), audit 58/60
-  [1427] = "Beeline_MeshEK", -- Searing Gorge: 1.6 MB unpacked (+0.3 MB packed, with its continent's; 528 falls, +0.21 MB as a ghost), audit 57/60
   [1428] = "Beeline_MeshEK", -- Burning Steppes: 2.2 MB unpacked (+0.4 MB packed, with its continent's; 553 falls, +0.24 MB as a ghost), audit 60/60
   [1429] = "Beeline_MeshEK", -- Elwynn Forest: 2.5 MB unpacked (+0.5 MB packed, with its continent's; 373 falls, +0.16 MB as a ghost), audit 60/60
   [1431] = "Beeline_MeshEK", -- Duskwood: 2.7 MB unpacked (+0.5 MB packed, with its continent's; 680 falls, +0.29 MB as a ghost), audit 60/60

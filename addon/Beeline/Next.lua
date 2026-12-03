@@ -34,7 +34,7 @@ Next.BAG_PRIZE = { [0] = 900, [1] = 500, [2] = 300, [3] = 200, [4] = 120, [5] = 
 
 function Next.Enabled() return ns.db and ns.db.smartNext ~= false end
 -- the special rules on top of the solve, each one switch (measured with the pick audit: tools/pick-audit.js --addon)
-Next.rules = { behindTravel = true, behindAhead = true, localBlock = true, hereBlock = true, visitNear = true, visitHere = true, pickupFirst = true, returnPickup = true, behind = true, belowFloor = true, ownAtFrom = true,
+Next.rules = { readyFirst = true, behindTravel = true, behindAhead = true, localBlock = true, hereBlock = true, visitNear = true, visitHere = true, pickupFirst = true, returnPickup = true, behind = true, belowFloor = true, ownAtFrom = true,
   commit = true } -- (commit: Next.commit, the card holds the work it shows - docs/research/live-routing.md)
 
 local wpos = ns.Util.WPos
@@ -2031,6 +2031,42 @@ local function holdPlan(c, res, stand)
 end
 
 -- what goes on the card: the plan's step held, the pick on the card kept by a margin, a pick-up of this town first
+Next.READY_SLACK = 150 -- yards: a finished hand-in at most this much further than the pick-up the card is on goes first
+Next.READY_ONWAY = 150 -- ...unless the pick-up is on the way there: going by it costs less than this over going straight
+Next.READY_NEAR = 900 -- yards (walk): ...and only hand-ins this near, on your map (out in the field: a hand-in run across the
+-- continent is the plan's and the solver's, not this rule's - a troll shaman in Un'Goro was sent to The Barrens)
+-- the card on a fresh pick-up (step i: its quest not in your log) -> the step of a hand-in of yours to do first, or nil:
+-- a quest in your log, finished, its hand-in on the route still to do, on your map within READY_NEAR, at most READY_SLACK
+-- further than the pick-up by the walk, and the pick-up not on the way to it (the nearest such)
+function Next.ReadyFirst(list, i, c)
+  local s = i and list[i]
+  if not (s and s.k == "accept" and s.q and s.q > 0) then return nil end
+  local St, E = ns.State, ns.Engine
+  if St.OnQuest(s.q) then return nil end
+  local px, py, pinst = c.px, c.py, c.pinst
+  local me = c.here and c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil
+  if not (me and s.m == me.m) then return nil end
+  local dp = walkLine(me, s, px, py, pinst)
+  if not dp or dp > Next.READY_NEAR + Next.READY_SLACK then return nil end
+  local sw = wpos(s)
+  local best, bd
+  local turnins = stepsOfKind(list).turnin
+  for x = 1, #turnins do
+    local j = turnins[x]
+    local t = list[j]
+    if t.q and t.q > 0 and St.OnQuest(t.q) and St.QuestReady(t.q) and E.Status(j) == "todo" then
+      local dh = walkLine(me, t, px, py, pinst)
+      local tw = wpos(t)
+      if dh and tw and t.m == me.m and dh <= Next.READY_NEAR and dh <= dp + Next.READY_SLACK and (not bd or dh < bd) then
+        -- (on the way: by the pick-up to the hand-in, a straight line from it, against going straight)
+        local via = dp + math.sqrt((sw[1] - tw[1]) ^ 2 + (sw[2] - tw[2]) ^ 2)
+        if via - dh > Next.READY_ONWAY then best, bd = j, dh end
+      end
+    end
+  end
+  return best
+end
+
 local function choosePick(c)
   -- (a trip the card took on while this solve ran - it runs over frames, Next.PickAsync - holds it too)
   if not c.C and Next.commit and Next.commit.trip then c.C = Next.commit end
@@ -2110,6 +2146,58 @@ local function choosePick(c)
   if tripHeld then
     if ns.Why then ns.Why("next", "kept the plan's step " .. planned .. ": the trip on the card, " .. tostring(pst.st and pst.st.name or "a stop") .. " not at hand") end
     return holdPlan(c, res)
+  end
+  -- a quest of yours finished, its hand-in about as near as a fresh pick-up the card would send you to (Next.READY_SLACK)
+  -- and that pick-up not on the way there (Next.READY_ONWAY): the hand-in first (a gnome warlock in Mount Hyjal with
+  -- Feathers in Flight and Final Death finished 640-730 yd from Sefira and Hnaz was sent 651 yd the other way to pick up
+  -- Kits and Cats, t34-hyjal-handins)
+  -- (not while the card is on other work, still to do: that is the card's commitment and the hysteresis below)
+  local lastOn = last and last.pick and list[last.pick]
+  local onWork = lastOn and not last.ready and lastOn.k ~= "accept" and last.pick ~= pick and E.Status(last.pick) == "todo"
+  -- (nor when the solve's first stop is at hand: an extra at its NPC, a prize close by - an elite you said Yes to beside you)
+  -- (an elite or optional quest you said Yes to, its stop at hand: Elite.lua puts it where it fits; asked only when the
+  -- rule would act - the list scan is not every solve's)
+  local function yesNear()
+    for _, st in ipairs(c.stops) do
+      local w = st.w
+      if st.st and st.st.elite and w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.HOLD_NEAR ^ 2 then return true end
+    end
+    -- (or the card asking about one where you stand: Elite.Suggest - at its giver, its work or its hand-in)
+    if ns.Elite and ns.Elite.Suggest then local ok, sg = pcall(ns.Elite.Suggest); if ok and sg and (sg.d or math.huge) <= Next.SAME_PLACE / 2 then return true end end
+    local keep = ns.char and ns.char.eliteKeep
+    if keep and next(keep) then
+      for i2, s2 in ipairs(list) do
+        if s2.elite and keep[s2.q] and E.Status(i2) == "todo" then
+          local w = wpos(s2)
+          if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= (Next.HOLD_NEAR * 2) ^ 2 then return true end
+        end
+      end
+    end
+    return false
+  end
+  -- (a hand-in the rule put on the card holds it by the hysteresis below only while the rule still would: at hand, a stop
+  -- you said Yes to or an interrupt goes first)
+  if last and last.ready and (atStop or closePrize or yesNear()) then last = nil end
+  if Next.rules.readyFirst and not inUnit and not onWork and not atStop and not closePrize then
+    local was0 = pick or planned
+    local j = Next.ReadyFirst(list, was0, c)
+    if j and not yesNear() then
+      if not byStep[j] then c.add(j, {}) end
+      if byStep[j] then
+        local was = P.first
+        P.first = j
+        local forced = ns.Horizon.Solve(P)
+        P.first = was
+        if forced.first then
+          Next.vendor = nil; local kp, kst = firstStep(forced); if kst then forced.first = kst end
+          res, pick, pst = forced, kp or j, kst or byStep[j]
+          if ns.Why then ns.Why("next", "hand-in " .. j .. " (" .. tostring(list[j].name) .. ") before the pick-up " .. tostring(was0) .. " (" .. tostring(list[was0] and list[was0].name) .. "), as far: it is finished") end
+          Next.res = res
+          last = { sig = sig, at = now, pick = pick, pickStep = pick and list[pick], res = res, planned = planned, saves = res.saves, ready = true }
+          return pick
+        end
+      end
+    end
   end
   if (c.holdPlanned or c.count == 0) and not closePrize and not c.pf and not inUnit then
     local opts = 0

@@ -197,7 +197,7 @@ end
 -- (a step whose spot moved: Spots.lua)
 function Engine.ForgetTrip(s) if s then tripMemo[s] = nil end end
 function Engine.TravelForUncached(s)
-  if not s or s.k == "hearth" or s.unknown then return nil end -- (no known place: no trip to plan)
+  if not s or s.k == "hearth" or (s.unknown and not (ns.Spots and ns.Spots.Known(s))) then return nil end -- (no known place: no trip to plan; one the game's marker placed has one: Spots)
   -- on a taxi flight: nothing to plan from the sky (crossing a zone mid-air planned a ride from the ground below);
   -- the way on is planned when you land.
   if ns.Is(UnitOnTaxi, "player") then

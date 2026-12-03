@@ -476,12 +476,13 @@ function ns.MapSpot(i)
   local list = BeelineData and BeelineData.steps
   local s = i and list and list[i]
   if not s then return nil end
-  if s.m and s.x and not s.unknown then return s.m, i end
+  local known = function(t) return not t.unknown or (ns.Spots and ns.Spots.Known(t)) end -- (an unknown step the game's marker placed: Spots)
+  if s.m and s.x and known(s) then return s.m, i end
   if s.to and s.k == "fly" then
     for j = i + 1, #list do
       local t = list[j]
       if ns.Engine.IsTrip(t) then break end
-      if t.m == s.to and t.x and not t.unknown and not ns.Engine.IsDone(j) then return s.to, j end
+      if t.m == s.to and t.x and known(t) and not ns.Engine.IsDone(j) then return s.to, j end
     end
     return s.to, nil
   end
