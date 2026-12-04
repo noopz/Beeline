@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.10.1 - 2026-12-03
+- Clear my quest log: a quest you have already finished is never on the drop list. It only needs handing in, and the hand-in is what pays. Finished dungeon quests (Pusillin, Lethtendris's Web) and finished quests far away (The Missing Diplomat) were suggested for dropping.
+
 ## 3.10.0 - 2026-12-03
 - Level 60: a "What now?" card replaces the celebration. It offers Clear my quest log (how many quests are left and in how many zones), Dungeons & attunements (opens Side trips), and I'm done.
 - Clear my quest log: the card walks you through every quest still in your log, zone by zone, nearest first. It also suggests quests worth dropping, with the reason in plain words: needs a group, alone in a far zone with nothing worth having, or the start of a long chain with no reward. Keep or Drop each one; Drop abandons it after asking. Quests that pay (an upgrade, useful reputation, an attunement or key, gold) are kept.

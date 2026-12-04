@@ -322,7 +322,9 @@ function ClearLog.Judge(list, me)
     if (money or 0) >= ClearLog.GOLD_GOOD then good[#good + 1] = "gold" end
     it.good, it.rewardN = good, #good
     it.drop, it.why = nil, nil
-    if it.dungeon then it.drop, it.why = true, "inside " .. ClearLog.DungeonName(it.dungeon)
+    -- (a finished quest is never advice to drop: the work is done, only its hand-in is left, and that is what pays)
+    if it.ready then -- keep
+    elseif it.dungeon then it.drop, it.why = true, "inside " .. ClearLog.DungeonName(it.dungeon)
     elseif it.tag == "raid" then it.drop, it.why = true, "a raid quest"
     elseif it.tag == "dungeon" then it.drop, it.why = true, "a dungeon quest"
     elseif it.group then it.drop, it.why = true, "elite - needs a group" end
@@ -337,7 +339,7 @@ function ClearLog.Judge(list, me)
   end
   local here = ns.State.Position and ns.State.Position()
   for _, it in ipairs(list) do
-    if not it.drop then
+    if not it.drop and not it.ready then
       local z = it.m and zones[it.m]
       local cheap = z and (z.n > 1 or it.m == here)
       if not cheap and it.m then
@@ -386,7 +388,8 @@ function ClearLog.Build()
     local row = rows[q]
     local title = ClearLog.Title(q, row)
     local it = { q = q, name = title, header = row and row.header, group = (row and row.group) or (ns.Elite and ns.Elite.Is(q)) or nil,
-      tag = row and row.tag, dungeon = ClearLog.Dungeon(q), attune = attunement(q), chain = chainLeft(q), kept = ClearLog.Kept(q) }
+      tag = row and row.tag, dungeon = ClearLog.Dungeon(q), attune = attunement(q), chain = chainLeft(q), kept = ClearLog.Kept(q),
+      ready = ns.State.QuestReady(q) and true or nil }
     local sq = (ns.SIDE_QUESTS and ns.SIDE_QUESTS[q]) or (ns.ITEM_QUESTS and ns.ITEM_QUESTS[q])
     it.xp = sq and sq.xp or nil
     it.rewards = ClearLog.Rewards(q, row)
