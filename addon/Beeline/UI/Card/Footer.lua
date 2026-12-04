@@ -50,7 +50,7 @@ function Card.BuildFooter(frame)
   -- level 60, clearing your log (ClearLog.lua): "What now?" stops and goes back to the What now? card
   -- (Engine.SetFinishing); "Log" opens the log's overview - the zones left and the drop advice (ClearLog.Review)
   f.finish = Style.Button(f, "What now?", 80, 18, function() ns.Engine.SetFinishing(false) end,
-    "Stop clearing your log and go back to the level 60 choices.")
+    "Stop finishing what's left and go back to the level 60 choices.")
   f.finish:SetWidth(math.ceil(f.finish.label:GetStringWidth()) + 20)
   f.finish:Hide()
   f.review = Style.Button(f, "Log", 50, 18, function() ns.ClearLog.Review(true) end,

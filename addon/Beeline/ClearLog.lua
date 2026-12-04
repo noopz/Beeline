@@ -1,4 +1,4 @@
--- Level 60: "Clear my log". At 60 the plan is done (Engine.Capped) and the card asks "What now?". Clearing the log routes
+-- Level 60: "Finish what's left" (was "Clear my log"). At 60 the plan is done (Engine.Capped) and the card asks "What now?". Finishing routes
 -- the quests you HOLD - from the game's quest log, not the plan, so a random quest no plan has counts too - and gives
 -- advice on the ones not worth it ("Drop these"). The user, 2026-12-03: "What we do want is to drop bad quests. Keep
 -- things that are worth doing." "At 60 you're bored": no time anywhere on these screens, counts and places only.
@@ -515,7 +515,9 @@ ns.On("PLAYER_LEVEL_UP", function() C_Timer.After(0.5, onLog) end)
 -- from the footer's Log button)
 ClearLog.reviewing = false
 function ClearLog.Start()
-  ClearLog.reviewing = true
+  -- (the not-worth-it list first, when there is one; none: straight to the quests)
+  ClearLog.Forget()
+  ClearLog.reviewing = #ClearLog.Build().drop > 0
   ns.Engine.SetFinishing(true)
 end
 function ClearLog.Review(on) ClearLog.reviewing = on and true or false; ns.Fire("FR_STEP", ns.Engine.Shown()) end

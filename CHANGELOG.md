@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.10.3 - 2026-12-03
+- Level 60: "Clear my quest log" is now "Finish what's left". If some quests in your log look not worth doing, they come first under "Before you start": keep any you want, then Start. If none do, it goes straight to your quests. When everything is done the card says "All done - what now?".
+
 ## 3.10.2 - 2026-12-03
 - Class trips (Felhunter, Succubus, Felsteed and the like) work at any level. Picked at 60 after abandoning one of their quests, the trip showed an empty card: its level-30 pick-up counted as too low for you. A trip you pick now always sends you to its next step, here back to Krom Stoutarm in Ironforge for Tome of the Cabal.
 

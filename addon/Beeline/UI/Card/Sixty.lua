@@ -79,7 +79,7 @@ end
 function Card.BuildSixty(frame)
   f = frame
   local cur = f.cur
-  cur.sixGo = Style.Button(cur, "Go", 50, 18, function() ns.ClearLog.Review(false) end, "On to your route: the quests worth doing, nearest first.", C.good, 11)
+  cur.sixGo = Style.Button(cur, "Start", 50, 18, function() ns.ClearLog.Review(false) end, "On to the quests worth doing, nearest first. The ones you didn't keep stay in your log, off the route.", C.good, 11)
   cur.sixGo:SetWidth(math.ceil(cur.sixGo.label:GetStringWidth()) + 24)
   cur.sixUndo = Style.Button(cur, "Undo", 50, 18, function() ns.ClearLog.Undo() end, "Take back your last Keep or Drop.", C.dim, 11)
   cur.sixUndo:SetWidth(math.ceil(cur.sixUndo.label:GetStringWidth()) + 18)
@@ -107,33 +107,39 @@ end
 function Card.FillWhatNow(title, detail, cleared)
   local CL = ns.ClearLog
   local b = CL.Build()
-  title:SetText(Style.Hex(C.gold) .. (cleared and "Log cleared - what now?" or "Level 60 - what now?") .. "|r")
-  detail:SetText(cleared and "Nothing worth doing is left." or "You made it! Pick one:")
+  title:SetText(Style.Hex(C.gold) .. (cleared and "All done - what now?" or "Level 60 - what now?") .. "|r")
+  detail:SetText(cleared and "Nothing worth doing is left in your log." or "You made it! Pick one:")
   f.cur.six = "whatnow"
-  fillOption(1, "Clear my quest log", CL.Preview(), CL.Start, { "Clear my quest log", "Routes the quests you hold that are worth doing, nearest first, and says which to drop." }, b.count > 0)
+  fillOption(1, "Finish what's left", CL.Preview(), CL.Start, { "Finish what's left", "Takes you through the quests still in your log, nearest first. If some look not worth doing, it lists them first so you can drop them - or keep them." }, b.count > 0)
   fillOption(2, "Dungeons & attunements", "Side trips and their quests", CL.Trips, { "Dungeons & attunements", "Opens the side trips window." })
   fillOption(3, "I'm done", "Tuck the card away", CL.Done, { "I'm done", "Collapses the card. Its expand button brings it back." })
 end
--- the overview while clearing
+-- the first step of finishing what's left: the quests that look not worth doing, each with Keep and Drop
 function Card.FillReview(title, detail)
   local CL = ns.ClearLog
   local b = CL.Build()
   local cur = f.cur
   cur.six = "review"
-  title:SetText("Clear my log")
-  local n = #b.route
-  detail:SetText(n > 0 and CL.LeftText():gsub(" left$", "") or "Nothing worth doing")
-  for k, z in ipairs(b.zones) do
-    if k > Card.SIXTY_ZONES then
-      local l = line(k); l:SetText("+" .. (#b.zones - Card.SIXTY_ZONES) .. " more zones"); l:SetTextColor(unpack(C.dim)); want(l, true)
-      break
+  local n = #b.drop
+  if n > 0 then
+    title:SetText("Before you start")
+    detail:SetText(n == 1 and "This one looks not worth doing. Keep it if you want it." or (n .. " look not worth doing. Keep any you want."))
+  else
+    -- (nothing to decide - the footer's Log: what's left, zone by zone)
+    title:SetText("Finish what's left")
+    detail:SetText(#b.route > 0 and CL.LeftText() or "Nothing worth doing is left")
+    for k, z in ipairs(b.zones) do
+      if k > Card.SIXTY_ZONES then
+        local l = line(k); l:SetText("+" .. (#b.zones - Card.SIXTY_ZONES) .. " more zones"); l:SetTextColor(unpack(C.dim)); want(l, true)
+        break
+      end
+      local l = line(k)
+      l:SetText(Style.ShortZone(z.name) .. "  " .. Style.Hex(C.gold) .. z.n .. "|r")
+      l:SetTextColor(unpack(C.sub)); want(l, true)
     end
-    local l = line(k)
-    l:SetText(Style.ShortZone(z.name) .. "  " .. Style.Hex(C.gold) .. z.n .. "|r")
-    l:SetTextColor(unpack(C.sub)); want(l, true)
   end
   if #b.drop > 0 then
-    cur.sixHead:SetText("Drop these?"); want(cur.sixHead, true)
+    cur.sixHead:SetText("Not worth it?"); want(cur.sixHead, true)
     for k = 1, math.min(#b.drop, Card.SIXTY_DROPS) do
       local it = b.drop[k]
       local r = dropRow(k)
