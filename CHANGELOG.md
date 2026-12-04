@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.12.2 - 2026-12-04
+- Silithus, Un'Goro Crater and Felwood: each stay is now ordered by how far you actually walk. 3.12.1's camp-by-camp order sometimes made a stay longer, and that is undone. A new order is used only when it walks less and crosses the map no more often than the plan's own. No plan walks further or gets slower to 60. Felwood gains the most: Horde plans cross the zone about a third less often.
+- Horde plans reach 60 about 10-18 minutes sooner than 3.12.0, Alliance plans up to a few minutes sooner.
+- Plans: the 56 built-in plans are updated for the changes above. Mount Hyjal is unchanged. QuestieDB is unchanged.
+
 ## 3.12.1 - 2026-12-04
 - Silithus, Un'Goro Crater and Felwood: each stay goes camp by camp, from where you fly or walk in, instead of crossing the zone and coming back. Horde plans reach 60 about 15 minutes sooner; Alliance plans a little sooner. No plan got slower.
 - Silithus, Un'Goro Crater and Felwood: every map line follows roads and gentle ground, and none are missing any more.
