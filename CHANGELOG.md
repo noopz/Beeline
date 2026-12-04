@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.12.1 - 2026-12-04
+- Silithus, Un'Goro Crater and Felwood: each stay goes camp by camp, from where you fly or walk in, instead of crossing the zone and coming back. Horde plans reach 60 about 15 minutes sooner; Alliance plans a little sooner. No plan got slower.
+- Silithus, Un'Goro Crater and Felwood: every map line follows roads and gentle ground, and none are missing any more.
+- Plans: the 56 built-in plans are updated for the changes above. Mount Hyjal is unchanged. QuestieDB is unchanged.
+
 ## 3.12.0 - 2026-12-04
 - Mount Hyjal: one pass across the zone, starting where you walk in from Winterspring. You pick up quests at each camp as you reach it and finish that camp before moving on, instead of walking far in and then heading back to the start for a second lap. Across the 56 plans, moves across a third of the map or more dropped from 868 to 476 and you walk about 8% less in the zone.
 - Mount Hyjal: Winterspring's quests (Are We There, Yeti?, both Shroud of the Winter Wilds parts, A Little Luck) are done in Everlook on the way in, not on a trip back out mid-zone. The Moonglade trip for The Pact comes once the first camps are done, since the Pact opens most of the zone.
