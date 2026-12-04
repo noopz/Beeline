@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.10.2 - 2026-12-03
+- Class trips (Felhunter, Succubus, Felsteed and the like) work at any level. Picked at 60 after abandoning one of their quests, the trip showed an empty card: its level-30 pick-up counted as too low for you. A trip you pick now always sends you to its next step, here back to Krom Stoutarm in Ironforge for Tome of the Cabal.
+
 ## 3.10.1 - 2026-12-03
 - Clear my quest log: a quest you have already finished is never on the drop list. It only needs handing in, and the hand-in is what pays. Finished dungeon quests (Pusillin, Lethtendris's Web) and finished quests far away (The Missing Diplomat) were suggested for dropping.
 

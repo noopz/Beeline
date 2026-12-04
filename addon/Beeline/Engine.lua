@@ -476,6 +476,9 @@ end
 -- a step of a quest the gray rule takes off the route: its pick-up, objectives and hand-in, in your log or not
 function Engine.Outlevelled(s)
   if not (s and s.q and tonumber(s.level) and s.level > 0) then return false end
+  -- (a special trip you picked - a class pet, a mount: you want it whatever your level; at 60 its level-30 pick-up
+  -- was never offered and the trip showed nothing)
+  if BeelineData and BeelineData.special then return false end
   local lvl = UnitLevel("player") or 1
   if s.level > Engine.GrayAt(lvl) or State.IsCompleted(s.q) then return false end
   -- a gray quest is never picked up, not even for the chain it opens; and when it isn't in your log, none of its
