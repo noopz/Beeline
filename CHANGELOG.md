@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.10.4 - 2026-12-03
+- Card: at a hub, everything you can do at the quest giver you are standing at comes before the next giver. It sent you from one giver to the one beside them and straight back (Quentin, Pozzik, Quentin in Thousand Needles), because the two orders looked the same to it. A quest the other giver unlocks still waits for that giver.
+
 ## 3.10.3 - 2026-12-03
 - Level 60: "Clear my quest log" is now "Finish what's left". If some quests in your log look not worth doing, they come first under "Before you start": keep any you want, then Start. If none do, it goes straight to your quests. When everything is done the card says "All done - what now?".
 

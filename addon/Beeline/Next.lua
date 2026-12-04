@@ -1520,7 +1520,8 @@ local function candidates(c)
     -- (an objective takes the planner's expected s.work; the flat guess only when a step lacks it)
     local service = (s.k == "obj" and tonumber(s.work)) or Next.SERVICE[s.k] or 15
     local stop = { id = j, step = j, st = s, w = w, m = s.m, x = s.x, y = s.y, service = service,
-      load = (s.k == "accept" and 1) or (s.k == "turnin" and -1) or 0 }
+      load = (s.k == "accept" and 1) or (s.k == "turnin" and -1) or 0,
+      giver = (s.k == "accept" or s.k == "turnin") and s.npc or nil } -- (one conversation per giver: Horizon.SAME_GIVER)
     for k, v in pairs(extra or {}) do stop[k] = v end
     local stops = c.stops -- (the list trimStops left: what is added later goes there)
     stops[#stops + 1] = stop; byStep[j] = stop
@@ -1977,6 +1978,24 @@ local function clockFor(c, anchor)
   return out
 end
 
+-- the quest-giver you stand at (Next.PASS_NEAR) -> their name, or nil: the one the card had you at (its last pick), or
+-- the plan's step just done there. Their other pick-ups and hand-ins you can do now come before the next giver's
+-- (Horizon.SAME_GIVER)
+local function giverHere(c)
+  local px, py, pinst = c.px, c.py, c.pinst
+  local function at(s)
+    if not (s and (s.k == "accept" or s.k == "turnin") and s.npc) then return nil end
+    local w = wpos(s)
+    if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 then return s.npc end
+    return nil
+  end
+  local g = at(last and last.pickStep)
+  if g then return g end
+  local j = c.planned - 1
+  if j >= 1 and c.E.Status(j) == "done" then return at(c.list[j]) end
+  return nil
+end
+
 -- the order of the stops -> true when there is one to solve (c.P, c.res, c.pick, c.pst)
 local function solveStops(c)
   local E, list, scanEnd, px, py, pinst = c.E, c.list, c.scanEnd, c.px, c.py, c.pinst
@@ -2007,7 +2026,7 @@ local function solveStops(c)
     local w = st.plan and st.w
     if w and w[3] == pinst and st.m == here[1] and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= nearYd2 then Next.hearthFromHere = false; break end
   end
-  local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap }
+  local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap, giver = giverHere(c) }
   P.clock = Next.useClock and clockFor(c, anchor) or nil
   Next.lastP, Next.lastBy, Next.whyNotMemo = P, byStep, {} -- (for Next.WhyNot: "why not that step?")
   local res = ns.Horizon.Solve(P)
@@ -2437,6 +2456,8 @@ local function kindOf(st, skipRejoin)
   if st.pickupFirst then return "pickupFirst" end
   if st.early then return st.chain and "chain" or st.visit and "visit" or "early" end
   if st.opt then return "opt" end
+  -- (another of the giver you stand at: Horizon.SAME_GIVER)
+  if st.giver and Next.lastP and Next.lastP.giver == st.giver then return "giver" end
   return "way"
 end
 local REASON = {
@@ -2449,9 +2470,10 @@ local REASON = {
   early = "while you're here - it saves coming back for it later",
   opt = "a quest you picked up on the way, handed in where it costs least",
   way = "on the way - the whole route from here is shorter this way",
+  giver = "the quest-giver you're at has this one too - before you walk to the next",
 }
 local TAG = { here = "right here", nearby = "nearby", zone = "in this zone", pickupFirst = "before you head out", chain = "chain continues",
-  visit = "saves a trip back", early = "while you're here", opt = "on the way", way = "on the way" }
+  visit = "saves a trip back", early = "while you're here", opt = "on the way", way = "on the way", giver = "same quest-giver" }
 
 -- why a step picked out of plan order, in words
 function Next.Reason(i)

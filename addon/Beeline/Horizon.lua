@@ -28,6 +28,13 @@ Horizon.STABILITY = 45   -- seconds charged for each planned stop passed over (o
 Horizon.STABLE_NEAR = 60 -- ...in full for a stop this many seconds away or more, less for nearer ones: doing what's
                          -- right here isn't the confusing kind of out of order - being sent somewhere else is
 Horizon.MAX_CANDIDATES = 30 -- stops one solve weighs at most (Horizon.Trim; a state's number key is exact to 47)
+-- One conversation per quest-giver: a pick-up or hand-in (stop.giver: the NPC's name) right after another at the same
+-- giver - or at the giver you stand at (P.giver) - is worth this many seconds: walking up and talking to them again is
+-- saved. At a hub two givers side by side cost about the same in either order, and the plan's order won the tie: a
+-- quest from Quentin, Pozzik's beside him, back to Quentin for the next. A real dependency (a quest Pozzik's hand-in
+-- opens) is never pulled ahead: it isn't a stop yet, or its needs hold it.
+Horizon.SAME_GIVER = 8
+Horizon.SAME_GIVER_NEAR = 6 -- seconds: the two stops this close by travel (the same NPC, not one of that name elsewhere)
 
 local huge = math.huge
 
@@ -186,6 +193,7 @@ function Horizon.Solve(P)
   if P.first then best, bestScore = nil, -huge end
   local layer = { root }
   local stableNear = P.stableNear or Horizon.STABLE_NEAR
+  local sameGiver, giverNear, giver0 = P.sameGiver or Horizon.SAME_GIVER, Horizon.SAME_GIVER_NEAR, P.giver
   local Y = type(ns) == "table" and ns.MaybeYield or nil
   for depth = 1, math.min(K, n) do
     local byKey, keys = {}, {}
@@ -214,6 +222,12 @@ function Horizon.Solve(P)
                 po = pre[rank[i]]
               end
               local worth = nd.worth + (s.prize or 0) - t - (s.service or 0) - stab * near * po
+              -- (the same giver as the stop before, or the one you stand at: one conversation)
+              local g = s.giver
+              if g and t <= giverNear then
+                local l = nd.last
+                if (l == 0 and g == giver0) or (l > 0 and stops[l].giver == g) then worth = worth + sameGiver end
+              end
               local mask = ndMask + bit[i]
               local key = mask * (n + 1) + i
               local old = byKey[key]
