@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.10.5 - 2026-12-03
+- Card: when the card is collapsed, its footer line no longer shows up below it after the mouse leaves the card ("27 quests in 8 zones left" floating under a small card).
+
 ## 3.10.4 - 2026-12-03
 - Card: at a hub, everything you can do at the quest giver you are standing at comes before the next giver. It sent you from one giver to the one beside them and straight back (Quentin, Pozzik, Quentin in Thousand Needles), because the two orders looked the same to it. A quest the other giver unlocks still waits for that giver.
 

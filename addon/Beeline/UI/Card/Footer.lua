@@ -196,10 +196,15 @@ function Card.PlaceDrop(hover)
   else f.drop:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD + 6, f.dropY or 0) end
   f.drop:SetShown(show)
 end
+-- the footer line back after a hover. UIFrameFadeIn shows the frame it fades: on a collapsed card, which hides the line,
+-- that brought it back at its old place, below the card ("27 quests in 8 zones left" floating under it)
+function Card.EtaBack()
+  if ns.db.collapsed then f.eta:SetAlpha(1) else UIFrameFadeIn(f.eta, 0.2, f.eta:GetAlpha(), 1) end
+end
 function Card.Hover(on)
   if not f then return end
   if not on then
-    C_Timer.After(0.2, function() if f and not f:IsMouseOver() and f.ctl:GetAlpha() > 0 then Card.hovering = false; UIFrameFadeOut(f.ctl, 0.2, f.ctl:GetAlpha(), 0); UIFrameFadeIn(f.eta, 0.2, f.eta:GetAlpha(), 1); Card.PlaceDrop(false) end end)
+    C_Timer.After(0.2, function() if f and not f:IsMouseOver() and f.ctl:GetAlpha() > 0 then Card.hovering = false; UIFrameFadeOut(f.ctl, 0.2, f.ctl:GetAlpha(), 0); Card.EtaBack(); Card.PlaceDrop(false) end end)
     return
   end
   -- (the link moves left whenever the controls are up, even while they are still fading)

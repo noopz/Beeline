@@ -1,6 +1,7 @@
 -- Generated from CHANGELOG.md by tools/gen-news.js. Edit CHANGELOG.md, not this file.
 local _, ns = ...
 ns.NEWS = {
+  { version = "3.10.5", date = "2026-12-03", items = { "Card: when the card is collapsed, its footer line no longer shows up below it after the mouse leaves the card (\"27 quests in 8 zones left\" floating under a small card)." } },
   { version = "3.10.4", date = "2026-12-03", items = { "Card: at a hub, everything you can do at the quest giver you are standing at comes before the next giver. It sent you from one giver to the one beside them and straight back (Quentin, Pozzik, Quentin in Thousand Needles), because the two orders looked the same to it. A quest the other giver unlocks still waits for that giver." } },
   { version = "3.10.3", date = "2026-12-03", items = { "Level 60: \"Clear my quest log\" is now \"Finish what's left\". If some quests in your log look not worth doing, they come first under \"Before you start\": keep any you want, then Start. If none do, it goes straight to your quests. When everything is done the card says \"All done - what now?\"." } },
   { version = "3.10.2", date = "2026-12-03", items = { "Class trips (Felhunter, Succubus, Felsteed and the like) work at any level. Picked at 60 after abandoning one of their quests, the trip showed an empty card: its level-30 pick-up counted as too low for you. A trip you pick now always sends you to its next step, here back to Krom Stoutarm in Ironforge for Tome of the Cabal." } },
