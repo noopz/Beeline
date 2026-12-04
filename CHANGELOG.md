@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.11.0 - 2026-12-03
+- Plans: at a hub, every plan now finishes with one quest giver before walking to the next. The plans themselves still went giver A, giver B beside them, then back to A, in about 430 places across the 56 plans; now it is about 50, mostly a quest you are not yet level for. Every plan is the same length or a little shorter, and you walk less at hubs.
+- Card: after you hand a quest in early, the giver you are standing at offers their next quest right then ("the quest-giver you're at has this one too"), instead of sending you to another giver and back. Seen at Argo and Gray in Dustwallow's Riverglades.
+
 ## 3.10.5 - 2026-12-03
 - Card: when the card is collapsed, its footer line no longer shows up below it after the mouse leaves the card ("27 quests in 8 zones left" floating under a small card).
 

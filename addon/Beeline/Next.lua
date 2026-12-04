@@ -1632,6 +1632,24 @@ local function gatherWindow(c)
   c.holdPlanned, c.holdAt, c.count, c.scanEnd, c.wload, c.from = holdPlanned, holdAt, count, scanEnd, wload, from
 end
 
+-- the quest-giver you stand at (Next.PASS_NEAR) -> their name, or nil: the one the card had you at (its last pick), or
+-- the plan's step just done there. Their other pick-ups and hand-ins you can do now come before the next giver's
+-- (Horizon.SAME_GIVER)
+local function giverHere(c)
+  local px, py, pinst = c.px, c.py, c.pinst
+  local function at(s)
+    if not (s and (s.k == "accept" or s.k == "turnin") and s.npc) then return nil end
+    local w = wpos(s)
+    if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 then return s.npc end
+    return nil
+  end
+  local g = at(last and last.pickStep)
+  if g then return g end
+  local j = c.planned - 1
+  if j >= 1 and c.E.Status(j) == "done" then return at(c.list[j]) end
+  return nil
+end
+
 -- the extras: prizes the solve may take on the way
 local function gatherExtras(c)
   local E, St, list, planned, px, py, pinst, add, byStep, leavesZone = c.E, c.St, c.list, c.planned, c.px, c.py, c.pinst, c.add, c.byStep, c.leavesZone
@@ -1721,6 +1739,26 @@ local function gatherExtras(c)
       if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.NEAR_READY ^ 2 and E.Status(j) == "todo"
         and (isHub(list, s) or chainsOnHere(list, s)) then
         add(j, { prize = Next.Prize(list, s, planned), opt = true, early = true, chain = not isHub(list, s) or nil })
+      end
+    end
+  end
+  -- the giver you stand at (giverHere): their pick-ups and hand-ins the plan has further on in this visit, past where the
+  -- window stopped, that you can do now. The window ends at a pick-up that waits for a hand-in: after an early hand-in
+  -- at Argo Brinewhistle the card went to Gray Dawnbright beside him and came back for Argo's next quest (Riverglades).
+  -- Leaving one costs its stop and carrying it: Horizon.SAME_GIVER then takes it while you're talking to them
+  c.giver = giverHere(c)
+  if c.giver then
+    local yd2 = Next.SAME_PLACE ^ 2
+    for j = c.scanEnd + 1, math.min(#list, planned + Next.SCAN) do
+      local s = list[j]
+      if isTrip(s) then break end
+      local w = wpos(s)
+      if w then
+        if w[3] ~= pinst or (w[1] - px) ^ 2 + (w[2] - py) ^ 2 > yd2 then break end -- (the plan leaves this place: its visit ends)
+        if s.npc == c.giver and not byStep[j] and s.q and E.Status(j) == "todo" and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 and not giverOff(s)
+          and ((s.k == "turnin" and St.QuestReady(s.q)) or (s.k == "accept" and c.roomInLog and (not E.Available or E.Available(j)))) then
+          add(j, { prize = serviceOf(s) + Next.CARRY, opt = true, sameGiver = true })
+        end
       end
     end
   end
@@ -1978,24 +2016,6 @@ local function clockFor(c, anchor)
   return out
 end
 
--- the quest-giver you stand at (Next.PASS_NEAR) -> their name, or nil: the one the card had you at (its last pick), or
--- the plan's step just done there. Their other pick-ups and hand-ins you can do now come before the next giver's
--- (Horizon.SAME_GIVER)
-local function giverHere(c)
-  local px, py, pinst = c.px, c.py, c.pinst
-  local function at(s)
-    if not (s and (s.k == "accept" or s.k == "turnin") and s.npc) then return nil end
-    local w = wpos(s)
-    if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 then return s.npc end
-    return nil
-  end
-  local g = at(last and last.pickStep)
-  if g then return g end
-  local j = c.planned - 1
-  if j >= 1 and c.E.Status(j) == "done" then return at(c.list[j]) end
-  return nil
-end
-
 -- the order of the stops -> true when there is one to solve (c.P, c.res, c.pick, c.pst)
 local function solveStops(c)
   local E, list, scanEnd, px, py, pinst = c.E, c.list, c.scanEnd, c.px, c.py, c.pinst
@@ -2026,7 +2046,7 @@ local function solveStops(c)
     local w = st.plan and st.w
     if w and w[3] == pinst and st.m == here[1] and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= nearYd2 then Next.hearthFromHere = false; break end
   end
-  local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap, giver = giverHere(c) }
+  local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap, giver = c.giver or giverHere(c) }
   P.clock = Next.useClock and clockFor(c, anchor) or nil
   Next.lastP, Next.lastBy, Next.whyNotMemo = P, byStep, {} -- (for Next.WhyNot: "why not that step?")
   local res = ns.Horizon.Solve(P)
@@ -2455,9 +2475,9 @@ local function kindOf(st, skipRejoin)
   if not skipRejoin and rj and st.step and st.step >= rj.at then return "rejoin" end
   if st.pickupFirst then return "pickupFirst" end
   if st.early then return st.chain and "chain" or st.visit and "visit" or "early" end
-  if st.opt then return "opt" end
   -- (another of the giver you stand at: Horizon.SAME_GIVER)
-  if st.giver and Next.lastP and Next.lastP.giver == st.giver then return "giver" end
+  if st.sameGiver or (not st.opt and st.giver and Next.lastP and Next.lastP.giver == st.giver) then return "giver" end
+  if st.opt then return "opt" end
   return "way"
 end
 local REASON = {
