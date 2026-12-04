@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.10.0 - 2026-12-03
+- Level 60: a "What now?" card replaces the celebration. It offers Clear my quest log (how many quests are left and in how many zones), Dungeons & attunements (opens Side trips), and I'm done.
+- Clear my quest log: the card walks you through every quest still in your log, zone by zone, nearest first. It also suggests quests worth dropping, with the reason in plain words: needs a group, alone in a far zone with nothing worth having, or the start of a long chain with no reward. Keep or Drop each one; Drop abandons it after asking. Quests that pay (an upgrade, useful reputation, an attunement or key, gold) are kept.
+- Level 60: the card no longer stays shrunk after you reach 60. Collapsing, expanding and the width setting take effect at once again.
+- Card: quicker to update, so it costs less time on slower PCs.
+
 ## 3.9.1 - 2026-12-02
 - Druids: the card no longer sends you to Moonglade by Teleport only to fly straight back. A teleport counted as almost free (its cast, no loading screen), so a druid doing the Sunken Temple quests in Un'Goro was sent Teleport: Moonglade, then a long flight to Feralas, after every quest. A class teleport is now priced with its loading screen and is used only when it really is faster on the clock. Thanks Gisborne for the report.
 

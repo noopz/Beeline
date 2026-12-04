@@ -243,8 +243,14 @@ local ZONE_COLORS = {
   { 0.45, 0.78, 1.0 }, { 0.58, 1.0, 0.62 }, { 1.0, 0.70, 0.40 }, { 0.82, 0.64, 1.0 }, { 1.0, 0.55, 0.62 },
   { 0.45, 0.92, 0.85 }, { 1.0, 0.86, 0.45 }, { 0.70, 0.80, 1.0 }, { 0.95, 0.62, 0.95 }, { 0.75, 0.92, 0.50 },
 }
+-- (kept per name: the route list and the side trips ask it for every row they draw)
+local zoneColorOf = {}
 function Style.ZoneColor(z)
+  local c = z and zoneColorOf[z]
+  if c then return c end
   local h = 0
   for i = 1, #(z or "") do h = (h * 31 + z:byte(i)) % 9973 end
-  return ZONE_COLORS[h % #ZONE_COLORS + 1]
+  c = ZONE_COLORS[h % #ZONE_COLORS + 1]
+  if z then zoneColorOf[z] = c end
+  return c
 end

@@ -20,11 +20,12 @@ local byItem, byQuest, startsQ, nameOf
 local function index()
   if byItem then return end
   byItem, byQuest, startsQ, nameOf = {}, {}, {}, {}
-  local seen = {}
+  -- (a pair already added: looked up in the item's own quest list, short - no "item:quest" string made per pair)
   local function add(item, q)
-    if not (item and q) or seen[item .. ":" .. q] then return end
-    seen[item .. ":" .. q] = true
-    local qs = byItem[item]; if not qs then qs = {}; byItem[item] = qs end; qs[#qs + 1] = q
+    if not (item and q) then return end
+    local qs = byItem[item]
+    if qs then for n = 1, #qs do if qs[n] == q then return end end else qs = {}; byItem[item] = qs end
+    qs[#qs + 1] = q
     local its = byQuest[q]; if not its then its = {}; byQuest[q] = its end; its[#its + 1] = item
   end
   for _, t in ipairs({ ns.QUEST_ITEMS or {}, ns.QUEST_ITEMS_HANDED or {} }) do

@@ -1379,13 +1379,15 @@ function Next.ReturnHere(list, planned, px, py, pinst)
       if isTrip(s) then return first, j - 1 end
       if s.m and not s.unknown then local dd = d2(s); if not dd or dd > far2 then return first, j - 1 end end
     else
-      if j > planned and E.Status(j) ~= "done" then
+      -- (each step's status once: asked for the clock, then for where it is)
+      local st = j > planned and E.Status(j) or nil
+      if st and st ~= "done" then
         local dt = tonumber(s.dt)
         if dt then clocked = true; secs = secs + dt end
       end
       if (clocked and secs > Next.RETURN_SECS) or (not clocked and j - planned > Next.RETURN_STEPS) then return nil end
       if isTrip(s) then out = true
-      elseif s.m and not s.unknown and E.Status(j) ~= "done" then
+      elseif s.m and not s.unknown and (st or E.Status(j)) ~= "done" then
         local dd = d2(s)
         if not dd or dd > far2 then out = true
         elseif out and dd <= here2 then first = j end
@@ -2352,7 +2354,10 @@ function Next.Pick(planned)
   Next.Cancel() -- (a solve running in the background is for a state this one replaces)
   sigNow, askLeft = nil, nil
   sigNow, askLeft = priceSig(), Next.ASK_PER_PICK
-  local ok, r = ns.Call(pick, planned) -- (inside a route job: no pcall - a pause can't cross one)
+  -- (inside a route job: no pcall - a pause can't cross one. Outside a refresh, the statuses kept for the solve, as
+  -- inside one: Engine.ReadPass)
+  local ok, r
+  ns.Engine.ReadPass(function() ok, r = ns.Call(pick, planned) end)
   sigNow, askLeft = nil, nil
   if not ok then error(r, 0) end
   return r
@@ -2367,8 +2372,8 @@ local pendingDone -- (a finished solve's pick, for the next frame; a newer solve
 -- in for each slice and out after it)
 function Next.Busy() return ns.Jobs.Busy("solve") end
 function Next.Cancel() pendingDone = nil; ns.Jobs.Cancel("solve") end
-local function enter(j) sigNow, askLeft = j.sig, j.ask end
-local function leave(j) j.ask = askLeft; sigNow, askLeft = nil, nil end
+local function enter(j) sigNow, askLeft = j.sig, j.ask; ns.Engine.SolveEnter(j) end
+local function leave(j) j.ask = askLeft; sigNow, askLeft = nil, nil; ns.Engine.SolveLeave(j) end
 Next._driver = ns.Jobs._driver -- (the perf battery ticks it)
 function Next._Reset() sigNow, askLeft = nil, nil end -- (a route job dropped inside a solve: Engine.Post)
 function Next.PickAsync(planned, done)
@@ -2488,7 +2493,8 @@ function Next.Tag(i)
   end
   local saves = res.saves
   local min = saves and math.floor(saves / 60 + 0.5) or 0
-  if res.first and res.first.step == i and min >= 1 then tag = tag .. " - saves ~" .. min .. " min" end
+  -- (no minutes at level 60, clearing your log: "at 60 you're bored")
+  if res.first and res.first.step == i and min >= 1 and not (ns.Engine and ns.Engine.finishNow) then tag = tag .. " - saves ~" .. min .. " min" end
   return tag
 end
 

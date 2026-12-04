@@ -308,7 +308,8 @@ function Moments.Look()
     end
   end
   if not tag then tag, why = Moments.CheckFlip() end
-  if not tag then tag, why = Moments.CheckHeadsOut(i) end
+  -- (a read pass: the steps it asks about - this visit, the plan's return here - each worked out once)
+  if not tag then ns.Engine.ReadPass(function() tag, why = Moments.CheckHeadsOut(i) end) end
   if tag then Moments.Capture(tag, why, true) end
   return tag, why
 end

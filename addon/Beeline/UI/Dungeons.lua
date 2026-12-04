@@ -52,6 +52,22 @@ Dungeons.view = "dungeons" -- the side trips view on screen (or shown last)
 -- a trip's kind: its group (class, attune, key, reward) or "dungeon"
 function Dungeons.Kind(r) return r.special and Dungeons.Group(r).key or "dungeon" end
 
+-- a card's pills, made the first time one is shown: most cards never show any, and three pills were most of what making
+-- a card cost (the first look at a side trips view)
+local PILLS = { cur = { "FOLLOWING", "gold" }, quick = { "QUICK", "good" }, special = { "SPECIAL REWARD", "gold" } }
+local PILL_KEYS = { "quick", "special", "cur" }
+local function pill(c, key)
+  local p = c[key]
+  if not p then local d = PILLS[key]; p = Style.Pill(c, d[1], C[d[2]]); c[key] = p end
+  return p
+end
+-- pill key on card c, shown or not; shown: to the right of anchor, x apart
+local function placePill(c, key, show, anchor, x)
+  if show then
+    local p = pill(c, key)
+    p:ClearAllPoints(); p:SetPoint("LEFT", anchor, "RIGHT", x, 0); p:Show()
+  elseif c[key] then c[key]:Hide() end
+end
 local function card(k)
   if cards[k] then return cards[k] end
   local c = CreateFrame("Frame", nil, host)
@@ -59,9 +75,7 @@ local function card(k)
   c.bg = Style.RowBg(c, 10, 0.035)
   c.edge = Style.RowEdge(c, 3, 1, 8)
   c.name = Style.Text(c, 13, C.text, "OUTLINE"); c.name:SetPoint("TOPLEFT", 14, -10); c.name:SetWordWrap(false)
-  c.cur = Style.Pill(c, "FOLLOWING", C.gold)
-  c.quick = Style.Pill(c, "QUICK", C.good)
-  c.special = Style.Pill(c, "SPECIAL REWARD", C.gold) -- (its text: the trip's group, Dungeons.GROUPS)
+  -- (c.cur, c.quick, c.special: its pills, made when first shown - pill(); c.special's text is the trip's group, Dungeons.GROUPS)
   c.time = Style.Text(c, 12, C.gold); c.time:SetPoint("TOPRIGHT", -14, -11); c.time:SetJustifyH("RIGHT")
   c.lvl = Style.Text(c, 10, C.sub); c.lvl:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5); c.lvl:SetWordWrap(true); c.lvl:SetWidth(W - 150) -- clear of the button
   c.quests = Style.Text(c, 10, C.dim); c.quests:SetPoint("TOPLEFT", c.lvl, "BOTTOMLEFT", 0, -4); c.quests:SetWidth(W - 160)
@@ -130,15 +144,15 @@ function Dungeons.Draw(view)
     local kind = g and g.key or "dungeon"
     if kind ~= lastKind then if kinds > 1 then head(kind, g and g.head or "Dungeons") end; lastKind = kind end
     local c = card(k)
-    if g then c.special:Set(g.pill) end
+    if g then pill(c, "special"):Set(g.pill) end
     c.route = r
     local isCur = (BeelineData == r)
     local zc = Style.ZoneColor(r.dungeonName or r.title)
     c.name:SetText(Dungeons.DisplayName(r)); c.name:SetTextColor(zc[1], zc[2], zc[3])
-    c.quick:ClearAllPoints(); c.quick:SetPoint("LEFT", c.name, "RIGHT", 8, 0); c.quick:SetShown(r.variant == "quick")
-    c.special:ClearAllPoints(); c.special:SetPoint("LEFT", c.name, "RIGHT", 8, 0); c.special:SetShown(r.special and true or false)
+    placePill(c, "quick", r.variant == "quick", c.name, 8)
+    placePill(c, "special", r.special and true or false, c.name, 8)
     local tag = (r.variant == "quick" and c.quick) or (r.special and c.special) or nil
-    c.cur:ClearAllPoints(); c.cur:SetPoint("LEFT", tag or c.name, "RIGHT", tag and 4 or 8, 0); c.cur:SetShown(isCur)
+    placePill(c, "cur", isCur, tag or c.name, tag and 4 or 8)
     local pr = prog[r] or { 0, 0, 0 }
     local done, total, inLog = pr[1], pr[2], pr[3]
     local mins = r.meta and r.meta.hours and math.floor(tonumber(r.meta.hours) * 60 + 0.5)
@@ -147,7 +161,7 @@ function Dungeons.Draw(view)
     -- the name, its pills and the time on one line: a long name gives way ("...") - "Seal of Ascension (Upper Blackrock
     -- Spire key)" ran its DUNGEON KEY pill under the minutes (tester)
     local pills = 0
-    for _, p in ipairs({ c.quick, c.special, c.cur }) do if p:IsShown() then pills = pills + (p:GetWidth() or 0) + 8 end end
+    for _, key in ipairs(PILL_KEYS) do local p = c[key]; if p and p:IsShown() then pills = pills + (p:GetWidth() or 0) + 8 end end
     c.name:SetWidth(0)
     local room = W - 28 - (c.time:GetStringWidth() or 0) - 12 - pills
     c.name:SetWidth(math.max(40, math.min(c.name:GetStringWidth() or 0, room)))
@@ -214,6 +228,7 @@ Dungeons.GROUPS = {
 local groupBy = {}; for i, g in ipairs(Dungeons.GROUPS) do g.order = i; groupBy[g.key] = g end
 -- (a plan from before trips had a group: special rewards, as they all were)
 function Dungeons.Group(r) return groupBy[r.group] or groupBy.reward end
+local candOrder = {}
 function Dungeons.List(level, all, view)
   local kinds = view and Dungeons.VIEWS[view] and Dungeons.VIEWS[view].kinds
   level = level or (UnitLevel and UnitLevel("player")) or 1
@@ -234,7 +249,15 @@ function Dungeons.List(level, all, view)
   if all then for _, r in ipairs(cand) do keep(r, dung) end
   else
     -- the nearest first (no game calls for the ones left out)
-    table.sort(cand, function(a, b) local da, db = dist(a), dist(b); if da ~= db then return da < db end return (a.dungeonName or "") < (b.dungeonName or "") end)
+    -- (the order kept per view while the routes and your level stay: each draw sorted them again; and each one's
+    -- distance worked out once, not in every comparison)
+    local m = candOrder[view or "*"]
+    if m and m.routes == ns.Routes() and m.level == level and #m.list == #cand then cand = m.list
+    else
+      local dk = {}; for _, r in ipairs(cand) do dk[r] = dist(r) end
+      table.sort(cand, function(a, b) local da, db = dk[a], dk[b]; if da ~= db then return da < db end return (a.dungeonName or "") < (b.dungeonName or "") end)
+      candOrder[view or "*"] = { routes = ns.Routes(), level = level, list = cand }
+    end
     local inBand = 0; for _, r in ipairs(cand) do if band(r) == 0 then inBand = inBand + 1 end end
     local take = inBand > 0 and math.min(SHOWN, inBand) or math.min(3, #cand)
     for i, r in ipairs(cand) do if i <= take then keep(r, dung) else more = more + 1 end end

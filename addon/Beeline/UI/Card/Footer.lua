@@ -47,11 +47,16 @@ function Card.BuildFooter(frame)
   -- the step you look at becomes your step (Engine.DoThis): the card stays on it until it's done or skipped
   f.doThis = Style.Button(f, "Do this step", 100, 18, function() local v = ns.Engine.view; if v then ns.Engine.DoThis(v) end end,
     "Make this your current step. The card stays on it until it's done or you skip it - nothing else is skipped. Undo takes it back.")
-  -- level 60: the route is done (Engine.Capped). This finishes the quests you hold - their objectives and hand-ins, nothing
-  -- new - and a second click ("Back to level 60") goes back to the level 60 card (Engine.SetFinishing)
-  f.finish = Style.Button(f, "Finish my quests", 130, 18, function() ns.Engine.SetFinishing(not ns.Engine.Finishing()) end,
-    "Finish the quests in your log: their objectives and hand-ins, nothing new picked up. Click again to stop.")
+  -- level 60, clearing your log (ClearLog.lua): "What now?" stops and goes back to the What now? card
+  -- (Engine.SetFinishing); "Log" opens the log's overview - the zones left and the drop advice (ClearLog.Review)
+  f.finish = Style.Button(f, "What now?", 80, 18, function() ns.Engine.SetFinishing(false) end,
+    "Stop clearing your log and go back to the level 60 choices.")
+  f.finish:SetWidth(math.ceil(f.finish.label:GetStringWidth()) + 20)
   f.finish:Hide()
+  f.review = Style.Button(f, "Log", 50, 18, function() ns.ClearLog.Review(true) end,
+    "Your log: the zones left, and the quests not worth doing.")
+  f.review:SetWidth(math.ceil(f.review.label:GetStringWidth()) + 20)
+  f.review:Hide()
   -- on a dungeon route or side trip: the way back to your plan, always on the card (the side rail's top button too)
   f.leave = Style.Button(f, "Back to plan", 100, 18, function() ns.LeaveDungeonRoute() end,
     "Leave this dungeon route or side trip and carry on with your plan. Progress here is kept.")
@@ -255,13 +260,14 @@ function Card.LayoutFooter(top)
     f.doThis:ClearAllPoints(); f.doThis:SetPoint("LEFT", f.ret, "RIGHT", 6, 0)
     top = top + 24
   end
-  -- level 60: "Finish my quests" on the celebration, "Stop finishing quests" while you finish them (Engine.SetFinishing)
+  -- level 60, clearing your log: "What now?" and "Log" (not on the What now? card or the log's overview: their own rows)
   local fin = ns.Engine.Finishing()
-  local showFin = not viewing and (cur.celebrate or fin) and true or false
-  f.finish:SetShown(showFin)
+  local showFin = not viewing and fin and not cur.celebrate and not cur.six and true or false
+  f.finish:SetShown(showFin); f.review:SetShown(showFin)
   if showFin then
-    f.finish.label:SetText(fin and "Back to level 60" or "Finish my quests")
-    f.finish:ClearAllPoints(); f.finish:SetPoint("TOPLEFT", Card.LPAD, -top); top = top + 24
+    f.finish:ClearAllPoints(); f.finish:SetPoint("TOPLEFT", Card.LPAD, -top)
+    f.review:ClearAllPoints(); f.review:SetPoint("LEFT", f.finish, "RIGHT", 6, 0)
+    top = top + 24
   end
   local trip = BeelineData and BeelineData.dungeon and not viewing and not showFin
   f.leave:SetShown(trip and true or false)

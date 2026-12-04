@@ -1356,12 +1356,14 @@ local function statusRaw(i)
   if not s then return "done" end
   local id = key(i)
   if ns.char.manualDone[id] or ns.char.skipped[id] then return "done" end
+  -- clearing your log at 60 (ClearLog.lua): only its stops, of quests still in your log
+  if Engine.finishNow and not (s.clearLog and s.q and State.OnQuest(s.q)) then return "done" end
   local want = ns.char.want ~= nil and ns.char.want == id -- (the step you made yours: Engine.DoThis)
   -- (a pick-up you skipped on another route: the quest is skipped, whichever route shows it - Engine.Skip)
   if s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and not State.OnQuest(s.q) then return "done" end
   if s.q and ns.Nope(s.q) then return "done" end -- you said you're not doing this quest
   -- an elite quest is no plan step: optional, the card asks about it near you (ns.Elite) - until you say Yes
-  if s.q and ns.Elite and ns.Elite.OffPlan(s.q, s) then return "done" end
+  if s.q and not s.clearLog and ns.Elite and ns.Elite.OffPlan(s.q, s) then return "done" end
   if s.side and s.away and s.k == "accept" then return "done" end -- a side quest offered at its giver, and you walked on (Engine.SideOffer)
   -- the game did not offer it to you (Availability.lua): off the route until you level up or it is offered
   if s.q and ns.Avail and ns.Avail.Unavailable(s.q) and not State.OnQuest(s.q) and not State.IsCompleted(s.q) then return "done" end
@@ -1384,8 +1386,7 @@ local function statusRaw(i)
   -- for someone lower (the built-in plan from level 1, or yours after a dungeon run) passes over what you've outgrown,
   -- and a trip to a zone with nothing left for you is passed too (the "went ahead" rule below)
   if Engine.finishNow then
-    -- (finishing your quests at 60: the objectives and hand-ins of the quests you hold, gray or behind you, nothing else)
-    if not (s.q and s.q > 0 and s.k ~= "accept" and State.OnQuest(s.q)) then return "done" end
+    -- (clearing your log at 60: ClearLog's stops, gray or behind you - above)
   elseif Engine.Breadcrumbed(s) or Engine.Excluded(s) or (not want and (Engine.Outlevelled(s) or (Engine.asTaken ~= s and Engine.BehindYou(s)))) then return "done" end
   -- its earlier chain quest you skipped or said you're not doing: the game never offers it, so none of its steps is
   -- left (the ones of a quest you have are yours to do)
@@ -1564,6 +1565,12 @@ function Engine.ReadPass(fn)
   batch = nil
   if not ok then error(err, 0) end
 end
+-- a background solve's statuses (Next.PickAsync): kept for that solve, as a refresh keeps its own for the solve it runs,
+-- and swapped out between its slices (a status asked from outside meanwhile is neither served from them nor put in
+-- them). A change to your quests refreshes, and that starts a new solve. Without them, every step the solve asked about
+-- was worked out again each time, with its prerequisites' chains up to the quest data's roots (4x a solve's time).
+function Engine.SolveEnter(job) job.outer = batch; batch = job.statuses or {} end
+function Engine.SolveLeave(job) job.statuses = batch; batch = job.outer; job.outer = nil end
 function Engine.IsDone(i) return Engine.Status(i) == "done" end
 -- would step i be to do if the live solve took it up from behind you (Next.taken)? Behind you is the only thing taking
 -- it lifts: a breadcrumb whose quest is yours, a quest not offered, one you said you're not doing stay done
@@ -1875,23 +1882,31 @@ function Engine.BelowFloor(planned, n)
 end
 -- Level 60 on the plan: no more questing, the route is done whatever plan steps are left - the card celebrates. Not
 -- a zone, dungeon, special or branch route: those you picked are yours to finish. One level check - nothing is worked
--- out per refresh for a 60 (no scan, no solve, no trips). Unless you ask to finish the quests you hold ("Finish my
--- quests" on the card, ns.char.finish60, per character): then the plan is only their objectives and hand-ins
--- (Engine.finishNow, statusRaw) - nothing new picked up, no travel steps (the card's live trip gets you there), no
--- place or floor in the plan (the quests you hold are wherever the plan passed them)
+-- out per refresh for a 60 (no scan, no solve, no trips): the card asks "What now?". Unless you clear your log ("Clear
+-- my quest log", ns.char.clearLog, per character - ClearLog.lua): then the route is only the stops ClearLog adds for the
+-- quests you hold that are worth doing (s.clearLog, Engine.finishNow, statusRaw) - nothing new picked up, none of the
+-- plan's own steps, no place or floor in the plan. Clearing works on a zone you picked too
 Engine.MAX_LEVEL = 60
 local function atCap()
   local d = BeelineData
   return d ~= nil and not (d.zoneRoute or d.dungeon or d.special or d.branch) and ((UnitLevel and UnitLevel("player")) or 1) >= Engine.MAX_LEVEL
 end
-function Engine.Capped() return atCap() and not (ns.char and ns.char.finish60) end
-function Engine.Finishing() return atCap() and (ns.char and ns.char.finish60) and true or false end
--- "Finish my quests" on (true) or off (back to the level 60 card)
+local function clearing()
+  local d = BeelineData
+  return d ~= nil and not (d.dungeon or d.special or d.branch) and ((UnitLevel and UnitLevel("player")) or 1) >= Engine.MAX_LEVEL
+    and ns.char ~= nil and (ns.char.clearLog or ns.char.finish60) and true or false
+end
+function Engine.Capped() return atCap() and not clearing() end
+function Engine.Finishing() return clearing() end
+-- "Clear my quest log" on (true) or off (back to the What now? card)
 function Engine.SetFinishing(on)
   if not ns.char then return end
-  ns.char.finish60 = on and true or nil
+  ns.char.clearLog = on and true or nil
+  ns.char.finish60 = nil
   Engine.finishNow = Engine.Finishing()
+  if not on and ns.ClearLog then ns.ClearLog.reviewing = false end
   Engine.view = nil
+  if ns.ClearLog then local ok, e = pcall(ns.ClearLog.Apply); if not ok and ns.LogError then ns.LogError("clearlog", e) end end
   Engine.StateChanged()
   Engine.Refresh()
 end
@@ -2203,9 +2218,11 @@ function Engine.Upcoming(from, n)
   return out
 end
 
+-- (one read pass: each step's status once - a trip or a goto asks about the steps after it, and those were each
+-- worked out again for themselves)
 function Engine.Progress()
   local list = steps(); local done = 0
-  for i = 1, #list do if Engine.IsDone(i) then done = done + 1 end end
+  Engine.ReadPass(function() for i = 1, #list do if Engine.IsDone(i) then done = done + 1 end end end)
   return done, #list
 end
 

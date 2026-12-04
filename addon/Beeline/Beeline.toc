@@ -69,6 +69,7 @@ QuestItems.lua
 Next.lua
 Spots.lua
 Timings.lua
+ClearLog.lua
 UI\Style.lua
 UI\Skins\Beeline.lua
 UI\Skins\Blizzard.lua
@@ -76,6 +77,7 @@ UI\Explain.lua
 UI\Card\Text.lua
 UI\Card\Secure.lua
 UI\Card\Footer.lua
+UI\Card\Sixty.lua
 UI\Card\Rail.lua
 UI\Card.lua
 UI\Arrow.lua

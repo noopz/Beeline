@@ -144,6 +144,7 @@ local function build()
 
   -- footer: the next zone on the left (Card.FooterText), controls on the right (UI/Card/Footer.lua)
   Card.BuildFooter(f)
+  Card.BuildSixty(f) -- (level 60: What now? and the log's overview, UI/Card/Sixty.lua)
   -- the side rail on the card's left: Route, Where to?, Side trips, Log check, Options (UI/Card/Rail.lua)
   ns.Rail.Build(f); Card.ApplyRail()
 
@@ -318,7 +319,12 @@ function Card.LaterTip()
   return { "Later", "Not this run: back on your next level or your next " .. name .. " trip. Its follow-ups wait with it." }
 end
 
-function Card.Fill()
+-- (Fill and Layout are each one read pass: a step's status worked out once for the whole draw - the rows under the
+-- card, Card.NextRows, asked the steps Engine.Upcoming had just looked at)
+local fillCard, layoutCard
+function Card.Fill() if f then ns.Engine.ReadPass(fillCard) end end
+function Card.Layout() if f then ns.Engine.ReadPass(layoutCard) end end
+fillCard = function()
   if not f then return end
   local cur = f.cur
   local i = ns.Engine.Shown()
@@ -328,12 +334,13 @@ function Card.Fill()
   cur.headAt = {}
   local wasDungeon = cur.dungeon
   cur.dungeon = nil
-  cur.doneData, cur.doneLvl, cur.celebrate = nil, nil, nil -- (set again below while the plan stays finished: Card.UpdateInner)
+  cur.doneData, cur.doneLvl, cur.celebrate, cur.doneSig = nil, nil, nil, nil -- (set again below while the plan stays finished: Card.UpdateInner)
   cur.nbars = 0
   cur.choice = nil; for _, r in ipairs(cur.optRows or {}) do r:Hide() end
   cur.map:Hide(); cur.nope:Hide(); cur.notOffered:Hide(); cur.notNow:Hide(); cur.later:Hide(); cur.fq:Hide(); cur.noChain:Hide()
   cur.readyLine:Hide(); cur.readyStay:Hide(); cur.ready = nil
   cur.eliteGroup:Hide(); cur.eliteSkip:Hide(); cur.elite = nil
+  Card.HideSixty()
   local function bar() cur.nbars = cur.nbars + 1; local b = cur.bars[cur.nbars]; if not b then b = Style.Bar(cur); cur.bars[cur.nbars] = b end; return b end
   -- (kind: the step kind whose own mark this is, for a skin with the game's marks)
   local function look(color, glyph, kind) Style.PaintMark(cur, color, glyph, kind) end
@@ -346,6 +353,12 @@ function Card.Fill()
   if wasDungeon then Card.Header(); Card.UpdateProgress() end -- back out: the plan's own header again
   if not data then
     look(C.dim, "icon-note"); cur.titleText:SetText("No route loaded"); cur.detail:SetText("/reload to load the plan for your race and class."); setNote("")
+    Card.SetButtons(nil); return
+  end
+  -- clearing your log at 60 with its overview open (ClearLog.reviewing: right after you start, or the footer's Log): the
+  -- zones to do and the drop advice, over the route (UI/Card/Sixty.lua)
+  if ns.ClearLog and ns.ClearLog.reviewing and ns.Engine.Finishing() and not ns.Engine.view then
+    look(C.gold, "icon-note"); Card.FillReview(cur.titleText, cur.detail); setNote("")
     Card.SetButtons(nil); return
   end
   -- a zone you picked with only quests left that wait (a level, an earlier quest): done for now
@@ -373,7 +386,6 @@ function Card.Fill()
   end
   -- (at level 60 the plan is done, whatever steps are left - Engine.Capped: no more questing, no next home base to level in)
   local maxed = ((UnitLevel and UnitLevel("player")) or 1) >= ns.Engine.MAX_LEVEL
-  local POINTER = " Dungeons and quests you skipped are on the route window."
   if planForNow then
     look(C.good, "icon-check")
     -- (the step waiting stays the plan's: it comes back as the card's step once it opens)
@@ -420,10 +432,11 @@ function Card.Fill()
       -- (Card.UpdateInner fills it once: refreshes standing here change nothing on it)
       cur.doneData, cur.doneLvl, cur.doneFin = data, (UnitLevel and UnitLevel("player")) or 1, ns.Engine.Finishing()
       if maxed then
-        -- (level 60: celebrate - the route is done. "Finish my quests" below, Card.Layout)
+        -- (level 60: What now? - your log cleared, what now again. UI/Card/Sixty.lua; its preview counts your log:
+        -- drawn again when your log changes, cur.doneSig)
         cur.celebrate = true
-        cur.titleText:SetText(Style.Hex(C.gold) .. "Level 60 - you made it!|r")
-        cur.detail:SetText(cur.doneFin and "Congratulations! The quests you held are done too." or "Congratulations! Your leveling route is done." .. POINTER)
+        cur.doneSig = ns.ClearLog and ns.ClearLog.Build().sig
+        Card.FillWhatNow(cur.titleText, cur.detail, cur.doneFin)
       else
         local opts = {}
         for _, r in ipairs(nextBases(true)) do if r.route and (r.questsLeft or 0) > 0 then opts[#opts + 1] = r end end
@@ -527,7 +540,8 @@ function Card.Fill()
     -- (a quest the plan has earlier, taken up again here, says so in it: "Skipped earlier: +2.8k XP for ~12 min")
     -- the one grounded line (Explain.Ground) in its place: why the card left the plan's step (a quest from behind you:
     -- where, what it pays, how long), or what the plan's own odd step connects to later. A trip's lines have it already
-    local ground = Card.groundShown ~= i and ns.Explain and ns.Explain.Ground(i)
+    -- (not while clearing your log at 60: no plan to have left, and no minutes - ClearLog.lua)
+    local ground = not ns.Engine.finishNow and Card.groundShown ~= i and ns.Explain and ns.Explain.Ground(i)
     local side = ground and ("|cffffd25a" .. ground .. "|r") or nil
     if side then text = (text and text ~= "") and (side .. "\n" .. text) or side end
     -- live reordering picked this step because you are at it: that is exactly when its warnings and the full-log
@@ -609,7 +623,7 @@ function Card.ApplyRail()
 end
 
 local LINK_H = 14 -- the height of the small "not now" link
-function Card.Layout()
+layoutCard = function()
   if not f then return end
   local cur = f.cur
   Card.ApplyRail(); ns.Rail.Update()
@@ -689,12 +703,14 @@ function Card.Layout()
       y = y + (k == 1 and 10 or 5) + 40
     end
   end
+  y = Card.LayoutSixty(cur, x0, y)
   cur:SetHeight(y)
   local top = 40 + y + 14
   f.line:Hide()
   if ns.db.collapsed then
     for _, r in ipairs(f.rows) do r:Hide() end
     f.eta:Hide(); f.ret:Hide(); f.leave:Hide(); f.drop:Hide(); f.dropWanted = nil
+    f.finish:Hide(); f.review:Hide()
     for _, b in pairs(f.btn) do b:Hide() end
     -- (and every row under the card: the reminders, offers and Undo; the side rail and its tab: Rail.Update)
     for _, row in pairs(Card.ExtraRows()) do row:Hide() end
@@ -830,12 +846,15 @@ function Card.UpdateInner(animate)
     cur.pop:Play(); cur.animOut:Play()
   elseif not cur.animOut:IsPlaying() then
     -- (the plan finished and still is - same plan, same level, no step looked at, not in a dungeon or the demo: the card
-    -- already says so; no FR_STEP redraw)
+    -- already says so; no FR_STEP refill. Laid out all the same: collapse / expand, the rail and a setting's width come
+    -- through Card.Update - skipped too, a level 60 card collapsed stayed shrunk and the expand button did nothing)
     local data = BeelineData
     local same = not i and cur.doneData and cur.doneData == data and ns.Engine.planDone and not ns.Engine.view
       and not (ns.Demo and ns.Demo.active) and cur.doneLvl == ((UnitLevel and UnitLevel("player")) or 1)
       and not (ns.Dungeon and select(2, ns.Dungeon.Inside())) and cur.doneFin == ns.Engine.Finishing()
-    if not same then Card.Fill(); Card.Layout() end
+      and (not cur.doneSig or cur.doneSig == ns.ClearLog.Sig())
+    if not same then Card.Fill() end
+    Card.Layout()
   end
 end
 -- a footer row's data changed (reminder, offer, "also hand in", drop count): lay the card out again, once a frame.

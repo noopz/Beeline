@@ -306,6 +306,8 @@ end
 function Card.FooterText(i)
   local data = BeelineData
   if data and data.dungeon and not data.special then return Card.DungeonPhase(i) end
+  -- (clearing your log at 60: what is left, counts and places - ClearLog.lua)
+  if ns.Engine.finishNow and ns.ClearLog then return ns.ClearLog.LeftText() end
   local s = i and steps()[i]
   if not (s and s.zone and data and not data.dungeon and ns.Engine.ZonesAhead) then return "" end
   -- (the card showing a stop pulled forward out of the plan's order: count from the plan's own next step, so the
