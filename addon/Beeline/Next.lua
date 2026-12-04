@@ -1166,6 +1166,19 @@ end
 -- only away from its towns: with a town's hub (Next.HUB_STEPS steps within Next.HUB_YD, a flight master by it) within
 -- VISIT_HUB_YD of you, the town's order - the hub loop - is the plan's to keep, as it was
 Next.VISIT_FAR, Next.VISIT_GAP, Next.VISIT_NEAREST, Next.VISIT_HUB_YD, Next.VISIT_NEAR = 400, 300, 5, 300, 300
+-- Work near you when the plan's next step is far across the zone: a player who joins or rejoins the plan mid-zone (an
+-- update that reorders the zone, a save from another order) has the plan's next step where the zone's pass begins, and
+-- was sent there past ready work. With that step over VISIT_FAR_JOIN by the walk and VISIT_DONE_AHEAD or more of the
+-- visit's later steps done already (you came from another order of it - not following the plan, whose next step across
+-- the zone is its way), and that step no hand-in (a hand-in in town is the hub loop's: Theramore's after The Orc
+-- Report, pick audit t02), "next to you" reaches out to
+-- VISIT_NEAR_SHARE of that walk (up to VISIT_NEAR_MAX), and a hand-in of a quest you have finished counts as work there
+-- (otherwise a hand-in waits for the plan's own visit: the hub loop), and a quest camp by a flight master is no town to
+-- keep the order of unless you stand in it (VISIT_HUB_YD of the flight master). Mount Hyjal after 3.12.0's one pass: a gnome
+-- warlock at the Bone Pile with Amalgamated Marrow taken was sent 1,130 yd to Ketharas past the slime at their feet; one
+-- in the west with two quests finished 640-730 yd from their hand-ins, 1,235 yd to Kaylaena. Then the plan's order goes
+-- on from there, from the first step of that camp (VISIT_CAMP_YD).
+Next.VISIT_FAR_JOIN, Next.VISIT_NEAR_SHARE, Next.VISIT_NEAR_MAX, Next.VISIT_CAMP_YD, Next.VISIT_DONE_AHEAD = 1000, 0.6, 800, 150, 3
 local nearBuf = {}
 -- (a town: a flight master of the map within VISIT_HUB_YD of world point w - a quest camp out in the zone is no town:
 -- Mount Hyjal's camps east of Bluebell are hubs by their steps, and the hub loop is a town's)
@@ -1188,24 +1201,27 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
   if not (px and here and here[1] and list[planned]) then return nil end
   local E = ns.Engine
   local me = { m = here[1], x = here[2], y = here[3], w = { px, py, pinst } }
-  local j1, n = nil, 0
+  local j1, n, hubNear = nil, 0, false
   local hub2 = Next.VISIT_HUB_YD ^ 2
   for k = 1, Next.VISIT_NEAREST do nearBuf[k] = nil end
+  local doneAhead = 0
   for j = planned, math.min(#list, planned + Next.REJOIN_SCAN) do
     local s = list[j]
     if isTrip(s) then break end
+    if j > planned and Next.KIND[s.k] and not s.inserted and E.Status(j) == "done" then doneAhead = doneAhead + 1 end
     if planVisit and s.m and not s.unknown then
       -- (the plan's visit is to the zone you are in: its next placed step is here)
       if not j1 and s.m ~= me.m and E.Status(j) == "todo" then return nil end
       if s.m == me.m then
         local w = wpos(s)
-        if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= hub2 and isHub(list, s) and townAt(s.m, w) then return nil end
+        if not hubNear and w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= hub2 and isHub(list, s) and townAt(s.m, w) then hubNear = true end
       end
     end
     -- (on the plan, a hand-in waits for the plan's own visit to its town - the hub loop: work and pick-ups only)
     if Next.KIND[s.k] and s.m == me.m and not s.unknown and E.Status(j) == "todo" and not Next.GiverOff(s) then
       local w = wpos(s)
-      if w and w[3] == pinst and not (planVisit and s.k == "turnin" and j1) then
+      local readyIn = planVisit and s.k == "turnin" and j1 and s.q and ns.State.OnQuest(s.q) and ns.State.QuestReady(s.q)
+      if w and w[3] == pinst and not (planVisit and s.k == "turnin" and j1 and not readyIn) then
         j1 = j1 or j
         local l2 = (w[1] - px) ^ 2 + (w[2] - py) ^ 2
         -- (the nearest few in a line, kept in order)
@@ -1213,7 +1229,7 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
         while at > 1 and nearBuf[at - 1].l2 > l2 do at = at - 1 end
         if at <= Next.VISIT_NEAREST then
           for k = math.min(n, Next.VISIT_NEAREST - 1), at, -1 do nearBuf[k + 1] = nearBuf[k] end
-          nearBuf[at] = { j = j, l2 = l2 }
+          nearBuf[at] = { j = j, l2 = l2, joinOnly = readyIn or nil }
           n = math.min(n + 1, Next.VISIT_NEAREST)
         end
       end
@@ -1228,21 +1244,31 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
   local w1 = wpos(list[j1])
   local d1 = walk(list[j1], math.sqrt((w1[1] - px) ^ 2 + (w1[2] - py) ^ 2))
   if d1 < Next.VISIT_FAR then return nil end
+  -- (by a town, its order is the plan's - unless the plan's next step is across the zone, VISIT_FAR_JOIN: then the town's
+  -- order isn't what the card is keeping)
+  -- (joined mid-visit: the plan's own later steps here are done already, VISIT_DONE_AHEAD of them - you came from
+  -- another order of the visit; and the plan's step is no hand-in: a hand-in back in town is the hub loop's)
+  local far = d1 >= Next.VISIT_FAR_JOIN and doneAhead >= Next.VISIT_DONE_AHEAD and list[j1].k ~= "turnin"
+  if hubNear and not (far and not townAt(me.m, me.w)) then return nil end
   local bj, bd
   for k = 1, n do
     local e = nearBuf[k]
-    local d = walk(list[e.j], math.sqrt(e.l2))
+    local d = (not e.joinOnly or far) and walk(list[e.j], math.sqrt(e.l2)) or math.huge
     if not bd or d < bd then bj, bd = e.j, d end
   end
   -- (next to you, Next.VISIT_NEAR: not merely nearer, far from both)
-  if bj and bj ~= j1 and bd <= Next.VISIT_NEAR and bd + Next.VISIT_GAP <= d1 then
+  local nearYd = Next.VISIT_NEAR
+  if far then nearYd = math.max(nearYd, math.min(Next.VISIT_NEAR_MAX, d1 * Next.VISIT_NEAR_SHARE)) end
+  if bj and bj ~= j1 and bd <= nearYd and bd + Next.VISIT_GAP <= d1 then
     -- (from the first step to do at that spot: a hand-in there before it comes into the window too - its chain's pick-up
     -- right after it, Next.PASS_NEAR)
+    -- (across the zone, VISIT_FAR_JOIN: from the first step of that camp, VISIT_CAMP_YD - you join the plan at the camp)
     local bw = wpos(list[bj])
+    local campYd = far and Next.VISIT_CAMP_YD or Next.PASS_NEAR
     for j = bj - 1, j1 + 1, -1 do
       local t = list[j]
       local tw = t.m == me.m and not t.unknown and Next.KIND[t.k] and wpos(t)
-      if tw and tw[3] == bw[3] and (tw[1] - bw[1]) ^ 2 + (tw[2] - bw[2]) ^ 2 <= Next.PASS_NEAR ^ 2 and E.Status(j) == "todo"
+      if tw and tw[3] == bw[3] and (tw[1] - bw[1]) ^ 2 + (tw[2] - bw[2]) ^ 2 <= campYd ^ 2 and E.Status(j) == "todo"
         and (t.k ~= "turnin" or opens(t.q, list[bj].q)) then bj = j end
     end
     return bj
