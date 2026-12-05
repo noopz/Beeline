@@ -11,8 +11,8 @@ local HBD = LibStub("HereBeDragons-2.0")
 
 Next.WINDOW = 14        -- planned stops the solve looks at
 Next.SCAN = 90          -- steps scanned for them
-Next.HERE_YD = 250      -- the plan's own later steps this close to you (Next.HereBlock)...
-Next.HERE_FAR = 600     -- ...while its next step is this far: you are where the plan goes later - start there
+Next.HERE_YD = 250      -- yards: a town's pick-up this close to you comes before heading out (Next.PickupFirst)...
+Next.HERE_FAR = 600     -- ...and the plan's visit there ends at a step this far (Next.PickupFirst, Next.ReturnHere)
 Next.NEAR_READY = 500   -- yards: finished quests further than this are left to the plan (a bound on the candidates: Next.Prize decides)
 Next.MARGIN = 40        -- seconds: a new pick must beat keeping the current one by this much (no flip-flopping)
 Next.PASS_NEAR = 40     -- yards: a stop this close is an interrupt (said at once, no margin) - you are at its NPC
@@ -34,7 +34,7 @@ Next.BAG_PRIZE = { [0] = 900, [1] = 500, [2] = 300, [3] = 200, [4] = 120, [5] = 
 
 function Next.Enabled() return ns.db and ns.db.smartNext ~= false end
 -- the special rules on top of the solve, each one switch (measured with the pick audit: tools/pick-audit.js --addon)
-Next.rules = { readyFirst = true, behindTravel = true, behindAhead = true, localBlock = true, hereBlock = true, visitNear = true, visitHere = true, pickupFirst = true, returnPickup = true, behind = true, belowFloor = true, ownAtFrom = true,
+Next.rules = { readyFirst = true, behindTravel = true, behindAhead = true, localBlock = true, visitNear = true, visitHere = true, pickupFirst = true, returnPickup = true, behind = true, belowFloor = true, ownAtFrom = true,
   commit = true } -- (commit: Next.commit, the card holds the work it shows - docs/research/live-routing.md)
 
 local wpos = ns.Util.WPos
@@ -850,7 +850,7 @@ ns.On("FR_LOADED", function() pcall(Next.LoadDismissed) end)
 --     Next.COMMIT_SAVE, nothing is an interrupt (a hand-in at an NPC you pass: the ready-nearby line offers it), and
 --     you leave it COMMIT_LEAVE past its spread, for COMMIT_LEAVE_SECS.
 -- Letting go for a saving says so on the card (Next.commitLeft: "Saves ~N min - <it> waits"). A trip on the card (fly,
--- hearth, boat) is a unit of its own; a step with no place is none. The block a step came from (Next.HereBlock,
+-- hearth, boat) is a unit of its own; a step with no place is none. The block a step came from (Next.VisitNear,
 -- Next.LocalBlock) is not held past its own bounds: held, a block's far stops kept the simulated players from the plan's
 -- way (thin trips +7%, riding +2%) - only the step on the card is.
 -- Cost: a walk over the unit's few steps a solve, and one more solve only when a pick would leave the unit.
@@ -1194,54 +1194,40 @@ end
 -- in the zone you're in come first, the trip and what it was for wait (the card comes back to them after).
 -- Only past an errand: what the plan does elsewhere before it comes here is at most Next.REJOIN_ERRAND seconds of
 -- work. Past a whole zone it is the plan's later visit, not its next (taking it early causes zone ping-pong).
--- -> the first of Next.REJOIN_MIN or more plan steps in a row on your map, within Next.REJOIN_SCAN steps; or nil
+-- -> the first step of the plan to do on your map past the trip (within Next.REJOIN_SCAN steps), for the plan's clock to
+-- price (Next.RejoinLoses: here first against the plan's way); and, for a plan without a clock, the first of
+-- Next.REJOIN_MIN or more of them in a row past at most Next.REJOIN_ERRAND seconds of its work elsewhere (or nil)
 Next.REJOIN_SCAN, Next.REJOIN_MIN, Next.REJOIN_ERRAND = 250, 4, 600
 function Next.LocalBlock(list, planned, pm)
   local trip = list[planned]
   if not (pm and trip and trip.to and trip.to ~= pm) then return nil end
   local E = ns.Engine
   local j0, n, away = nil, 0, 0
+  local first -- (the first step to do here past the trip: what the plan's clock prices, Next.RejoinLoses)
   for j = planned + 1, math.min(#list, planned + Next.REJOIN_SCAN) do
     local s = list[j]
     if Next.KIND[s.k] and s.m then
       local st = E.Status(j)
       if s.m == pm then
         if st == "todo" then
+          first = first or j
           j0 = j0 or j; n = n + 1
-          if n >= Next.REJOIN_MIN then return j0 end
+          if n >= Next.REJOIN_MIN and away <= Next.REJOIN_ERRAND then return first, j0 end
         end
       elseif st ~= "done" then
         if st == "todo" and j0 then j0, n = nil, 0 end -- (a few steps here, then away again: not worth leaving the plan for)
         -- (the plan's own work elsewhere first - waiting ones too, the plan does them on that visit; a stop the route only
         -- took in is a prize, not the plan's way)
-        if not s.inserted then
-          away = away + ((s.k == "obj" and tonumber(s.work)) or Next.SERVICE[s.k] or 15)
-          if away > Next.REJOIN_ERRAND then return nil end
-        end
+        if not s.inserted then away = away + ((s.k == "obj" and tonumber(s.work)) or Next.SERVICE[s.k] or 15) end
       end
     end
   end
-  return nil
+  return first, nil
 end
 
--- you came into the plan's zone at another spot than its own (the flight path you know, a road from the next zone):
--- its next step is far off, and Next.REJOIN_MIN or more of its own later steps, before its next trip, are right around
--- you (the solve alone won't jump there: each step a pick passes over costs Horizon.STABILITY).
--- Far and near go by the walk where the map's walks say a line is far too short (Travel.WalkYd). When the plan's next
--- step is round a mountain - its walk over Next.HERE_ROUND times its line - "around you" reaches out to Next.HERE_SHARE of
--- that walk (up to Next.HERE_REACH), and Next.HERE_ROUND_MIN of its later steps there will do: in Mount Hyjal the
--- summit's flight path is 933 yd in a line from the Tainted Foothills and 4,370 by the road, and the card sent a player
--- there first, past the foothills' own work (3.4.0 report, human mage 56; from the Winterspring crossing only three
--- foothill steps can be done at 56). here: { map, x, y } where you are (without it: lines only).
--- -> the first of them, or nil
--- On a zone route (the zone you picked, up to its next trip) or the plan's visit to the zone you are in, the work next to you comes before
--- the plan's next step across the zone: when that step is over VISIT_FAR away by the walk and a step of the visit you
--- can do now is VISIT_GAP nearer, the window starts there (as Next.HereBlock's does) - the plan's order is the guide
--- for what's far, not a walk back across the zone past work at your feet. A gnome warlock at 73.5, 75.5 in Mount Hyjal,
--- work around them later in the route, was sent 900 yd west for A Curious Question (3.4.2 report). Each step of the
--- visit is looked at once a solve (its status is the batch's), the walk only for the VISIT_NEAREST nearest in a line.
--- -> the nearest such step, or nil
--- planVisit: the plan's own visit to the zone you're in (Mount Hyjal after the card switched you there, ns.Ready) -
+-- (Coming into the plan's zone at another spot than its own has no rule of its own any more - Next.HereBlock started
+-- the window at the plan's later steps around you when its next step was far. The solve prices it: off the plan's way
+-- (Next.OffWay) its order counts less and less (Horizon.STABLE_FAR / STABLE_GONE), and the travel is the walk.)
 -- only away from its towns: with a town's hub (Next.HUB_STEPS steps within Next.HUB_YD, a flight master by it) within
 -- VISIT_HUB_YD of you, the town's order - the hub loop - is the plan's to keep, as it was
 Next.VISIT_FAR, Next.VISIT_GAP, Next.VISIT_NEAREST, Next.VISIT_HUB_YD, Next.VISIT_NEAR = 400, 300, 5, 300, 300
@@ -1351,48 +1337,6 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
         and (t.k ~= "turnin" or opens(t.q, list[bj].q)) then bj = j end
     end
     return bj
-  end
-  return nil
-end
-Next.HERE_ROUND, Next.HERE_SHARE, Next.HERE_REACH, Next.HERE_ROUND_MIN = 2, 0.5, 2500, 2
-function Next.HereBlock(list, planned, px, py, pinst, here)
-  local s0 = list[planned]
-  if not (px and s0 and s0.m) then return nil end
-  local me = here and here[1] and here[2] and here[3] and { m = here[1], x = here[2], y = here[3], w = { px, py, pinst } } or nil
-  local walkYd = ns.Travel and ns.Travel.WalkYd
-  -- (yards in a line, and the way there as yards of line: the walk over OFFNET, when that is longer)
-  local function dist(s)
-    local w = wpos(s)
-    if not (w and w[3] == pinst) then return nil end
-    local line = math.sqrt((w[1] - px) ^ 2 + (w[2] - py) ^ 2)
-    local walk = me and walkYd and s.m == me.m and walkYd(me, s)
-    return line, walk and math.max(line, walk / OFFNET) or line
-  end
-  local line0, d0 = dist(s0)
-  if line0 and d0 <= Next.HERE_FAR then return nil end
-  local reach, need = Next.HERE_YD, Next.REJOIN_MIN
-  if line0 and d0 > Next.HERE_ROUND * line0 then
-    reach = math.max(reach, math.min(Next.HERE_REACH, d0 * Next.HERE_SHARE)); need = Next.HERE_ROUND_MIN
-  end
-  local function near(s) local _, ds = dist(s); return ds ~= nil and ds <= reach end
-  -- (only when you just came in: the plan's next step is the first of a visit, right after its trip there - not when you
-  -- walk back to a town mid-visit, with full bags: its later steps there wait for the plan)
-  local arrived = false
-  for j = planned - 1, math.max(1, planned - 3), -1 do
-    local t = list[j]
-    if isTrip(t) then arrived = true; break end
-    if t.q and t.q > 0 then break end
-  end
-  if not arrived then return nil end
-  local E = ns.Engine
-  local j0, n = nil, 0
-  for j = planned + 1, math.min(#list, planned + Next.REJOIN_SCAN) do
-    local s = list[j]
-    if isTrip(s) then break end
-    if Next.KIND[s.k] and s.m and E.Status(j) == "todo" and near(s) then
-      j0 = j0 or j; n = n + 1
-      if n >= need then Next.hereReach = reach; return j0 end
-    end
   end
   return nil
 end
@@ -1644,16 +1588,20 @@ local function gatherWindow(c)
   local from = planned
   Next.rejoin = nil
   if c.onTrip then
-    local j0 = Next.rules.localBlock and Next.LocalBlock(list, planned, c.here[1])
-    if j0 and Next.useClock and Next.RejoinLoses(list, planned, j0, { w = { px, py, pinst }, m = c.here[1], x = c.here[2], y = c.here[3] }) then j0 = nil end
+    local j0, gated
+    if Next.rules.localBlock then j0, gated = Next.LocalBlock(list, planned, c.here[1]) end
+    -- (priced by the plan's clock: here first only when it doesn't lose against the plan's way. A plan without a clock -
+    -- nothing to price it by - takes the block the old bounds found, or none)
+    if j0 then
+      local loses = Next.useClock and Next.RejoinLoses(list, planned, j0, { w = { px, py, pinst }, m = c.here[1], x = c.here[2], y = c.here[3] })
+      if loses == nil then j0 = gated elseif loses then j0 = nil end
+    end
     if j0 then from = j0; holdPlanned, holdAt = false, nil; Next.rejoin = { at = j0, trip = planned } end
   elseif px then
-    Next.hereReach = nil
-    local j0 = Next.rules.hereBlock and Next.HereBlock(list, planned, px, py, pinst, c.here)
-    local reach = j0 and Next.hereReach
+    local j0, reach
     -- (on a zone route the zone is the visit; on the plan, its visit to the zone you are in, away from its towns - the hub
     -- loop, the order of a town's stops, is the plan's to keep: Next.VisitNear's planVisit)
-    if not j0 and Next.rules.visitNear and BeelineData and not (BeelineData.dungeon or BeelineData.special or BeelineData.branch) then
+    if Next.rules.visitNear and BeelineData and not (BeelineData.dungeon or BeelineData.special or BeelineData.branch) then
       j0 = Next.VisitNear(list, planned, px, py, pinst, c.here, not BeelineData.zoneRoute); reach = j0 and Next.VISIT_FAR
     end
     if j0 then from = j0; Next.rejoin = { at = j0, wait = planned, reach = reach } end
@@ -2003,20 +1951,20 @@ end
 -- on from there were counted, and the hand-ins before the Far Watch errand looked 55 s shorter; they lost 180.)
 -- (Shen'dralas > Desolace > Shen'dralas: Fragments of the Pylons is picked up in Shen'dralas and worked in Desolace;
 -- priced as done before the trip, the Desolace block first looked 6 min shorter and lost 31.)
--- -> true when here-first is no shorter (the plan's trip stands); false when it is, or the plan has no clock there
+-- -> true when here-first is no shorter (the plan's trip stands); false when it is; nil when the plan has no clock there
 function Next.RejoinLoses(list, planned, j0, here)
   local E = ns.Engine
   local function located(j) local s = list[j]; return s and not isTrip(s) and not s.unknown and wpos(s) ~= nil end
   local function nextLoc(a, b) for j = a, math.min(#list, b) do if located(j) and E.Status(j) ~= "done" then return j end end end
   local k1 = nextLoc(planned + 1, j0 - 1)
-  if not k1 then return false end
+  if not k1 then return nil end
   local m, jend = list[j0].m, j0
   for j = j0 + 1, math.min(#list, j0 + Next.REJOIN_SCAN) do local s = list[j]; if isTrip(s) or (s.m and s.m ~= m) then break end; if E.Status(j) ~= "done" then jend = j end end
   local jn = nextLoc(jend + 1, jend + 40)
   local ep
   -- (the errand's end: the plan's last stop elsewhere before it comes back here - not one of this visit's done steps)
   for j = j0 - 1, k1, -1 do if located(j) and list[j].m ~= m then ep = j; break end end
-  if not (jn and ep) then return false end
+  if not (jn and ep) then return nil end
   -- (quests the errand moves on: a step of theirs from the trip to the errand's end, not done)
   local errandQ = {}
   for j = planned + 1, ep do local s = list[j]; if s.q and Next.KIND[s.k] and E.Status(j) ~= "done" then errandQ[s.q] = true end end
@@ -2037,7 +1985,7 @@ function Next.RejoinLoses(list, planned, j0, here)
   end
   local back = false -- (a step of this visit waits on the errand: the plan comes back here anyway)
   for j = ep + 1, jend do if waits(j) then back = true; break end end
-  for _, j in ipairs({ k1, j0, jend, ep, jn }) do if not tonumber(list[j].dt) then return false end end
+  for _, j in ipairs({ k1, j0, jend, ep, jn }) do if not tonumber(list[j].dt) then return nil end end
   local S = clockSums(list)
   local function at(j) local s = list[j]; return { w = wpos(s), st = s, m = s.m, x = s.x, y = s.y } end
   local function span(a, b) -- (the plan's time from step a to step b, less the done steps between)
@@ -2122,6 +2070,38 @@ local function clockFor(c, anchor)
 end
 
 -- the order of the stops -> true when there is one to solve (c.P, c.res, c.pick, c.pst)
+-- How far you are off the plan's way, in seconds: the way to its next step from where you stand, less the plan's own
+-- way to it - from its step before (where following the plan has you), or nothing after a trip (you arrive where the plan
+-- sends you; the trip's landing is the plan's start). Following the plan it is about nothing; come in at another spot
+-- (the Winterspring crossing into Mount Hyjal, the summit's flight path 2,900 yd up the road), joined mid-zone, or
+-- ridden off, it is the extra way - on the map of the plan's next step (from another zone, getting there is the trip). The solve's plan-order cost and the card's confusion price fade with it
+-- (Horizon.STABLE_FAR to STABLE_GONE): the plan's order is a guide for someone on its way, not someone elsewhere.
+function Next.OffWay(c, start)
+  local list, planned, E = c.list, c.planned, c.E
+  local p1
+  for j = planned, math.min(#list, planned + 20) do
+    local s = list[j]
+    if isTrip(s) then return 0 end -- (the plan's next step is a trip: you go where it goes - the trip's own rules)
+    if s.m and not s.unknown and Next.KIND[s.k] and E.Status(j) ~= "done" then p1 = j; break end
+  end
+  if not p1 then return 0 end
+  local t1 = list[p1]
+  local w1 = wpos(t1)
+  -- (on its map only: from another zone the way there is a trip, and the plan's order is what you head for)
+  if not (w1 and start.w and start.m and start.m == t1.m) then return 0 end
+  local to1 = { w = w1, st = t1, m = t1.m, x = t1.x, y = t1.y }
+  local mine = travelSecs(start, to1)
+  local leg = nil
+  for j = p1 - 1, math.max(1, p1 - 30), -1 do
+    local s = list[j]
+    if isTrip(s) then leg = 0; break end -- (after a trip: from where you land, which is where you are)
+    local w = s.m and not s.unknown and Next.KIND[s.k] and wpos(s)
+    if w then leg = travelSecs({ w = w, st = s, m = s.m, x = s.x, y = s.y }, to1); break end
+  end
+  if not leg then return 0 end -- (no step of the plan before it to say where its way comes from: on it)
+  return math.max(0, mine - leg)
+end
+
 local function solveStops(c)
   local E, list, scanEnd, px, py, pinst = c.E, c.list, c.scanEnd, c.px, c.py, c.pinst
   -- the plan's first stop past the window: where the window leads on to
@@ -2151,7 +2131,9 @@ local function solveStops(c)
     local w = st.plan and st.w
     if w and w[3] == pinst and st.m == here[1] and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= nearYd2 then Next.hearthFromHere = false; break end
   end
-  local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap, giver = c.giver or giverHere(c) }
+  c.offWay = Next.OffWay(c, start)
+  if c.offWay > ns.Horizon.STABLE_FAR and ns.Why then ns.Why("next", string.format("off the plan's way by %d s: its order counts %s", c.offWay, c.offWay >= ns.Horizon.STABLE_GONE and "for nothing" or "less")) end
+  local P = { start = start, stops = c.stops, anchor = anchor, travel = travelSecs, load = c.load, cap = cap, giver = c.giver or giverHere(c), offWay = c.offWay }
   P.clock = Next.useClock and clockFor(c, anchor) or nil
   Next.lastP, Next.lastBy, Next.whyNotMemo = P, byStep, {} -- (for Next.WhyNot: "why not that step?")
   local res = ns.Horizon.Solve(P)
@@ -2776,6 +2758,16 @@ function Next.ConfusionPrice(i, c)
     secs, jump = math.max(0, d - Next.PASS_NEAR) * ((ns.Travel and ns.Travel.OFFNET) or 1.25) / sp, string.format("%d yd off", d)
   end
   secs = math.min(secs, Next.CONFUSION_CAP)
+  -- (off the plan's way - come in at another spot, Next.OffWay: no person expects to be sent round a mountain to the
+  -- plan's step before the work at their feet. The price fades as the solve's plan-order cost does, Horizon.STABLE_FAR
+  -- to STABLE_GONE: from the Winterspring crossing into Mount Hyjal, the summit's flight path 2,900 yd up the road and
+  -- the foothills' work 1,300 yd off - the foothills first, 3.4.0 report)
+  local off = c.offWay
+  if off and ns.Horizon then
+    local far, gone = ns.Horizon.STABLE_FAR, ns.Horizon.STABLE_GONE
+    if off >= gone then return 0, string.format("you are %d s off the plan's way", off) end
+    if off > far then secs = secs * (gone - off) / (gone - far) end
+  end
   local kind = st and kindOf(st) or "way"
   local generic = GENERIC_KIND[kind] and true or false
   return Next.CONFUSION * secs * (generic and Next.CONFUSION_GENERIC or Next.CONFUSION_EXPLAINED), jump .. (generic and ", no payoff to name" or "")

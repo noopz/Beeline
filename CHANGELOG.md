@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.14.0 - 2026-12-05
+- Card: when you're well off the plan's way, the card weighs the plan's order less and work near you more. It decides by how long the walk actually takes, not by a fixed distance rule. Mount Hyjal was the case: from the Winterspring crossing, the card now does the foothills first and takes the summit flight path after, instead of sending you up to the summit straight away.
+- Card: getting back on the plan from where you are is now decided by the plan's own clock. If doing the next step here, before a trip, saves time, the card does it. A few fixed distance limits are gone.
+
 ## 3.13.2 - 2026-12-05
 - Plans: Gyromast's Revenge is now in all 28 Alliance plans, right after Gyromast's Retrieval in Darkshore. Turn the key and fight the Threshwackonator 4100, then hand in. It's one scripted elite you can take alone. The plans used to leave it out as a group quest. Thanks Gisborne for the report.
 - Plans: nothing else changes. Horde plans are unchanged. QuestieDB is unchanged.

@@ -25,6 +25,10 @@ if type(ns) == "table" then ns.Horizon = Horizon end
 Horizon.K = 6            -- stops looked ahead
 Horizon.B = 60           -- partial routes kept per depth
 Horizon.STABILITY = 45   -- seconds charged for each planned stop passed over (out of plan order)...
+Horizon.STABLE_FAR = 90   -- ...while you are at most this many seconds off the plan's way (P.offWay: Next.OffWay), less
+Horizon.STABLE_GONE = 270 -- ...beyond, nothing from this far off: come in at another spot than the plan's (the Winterspring
+                          -- crossing into Mount Hyjal, its next step 2,900 yd up the road), its later steps at your feet
+                          -- are where you join it - the time decides, and the tail brings you back to the rest
 Horizon.STABLE_NEAR = 60 -- ...in full for a stop this many seconds away or more, less for nearer ones: doing what's
                          -- right here isn't the confusing kind of out of order - being sent somewhere else is
 Horizon.MAX_CANDIDATES = 30 -- stops one solve weighs at most (Horizon.Trim; a state's number key is exact to 47)
@@ -176,6 +180,14 @@ function Horizon.Solve(P)
   -- first of planned), the ones not done yet. Counted once per node (pre[k]: of the first k planned, how many are not
   -- done).
   local rank, pre, preFor = {}, { [0] = 0 }, nil
+  -- (each planned stop's weight in that count: in full on the plan's way, fading as you are off it - P.offWay, seconds
+  -- of the way to the plan's next step beyond the plan's own (Next.OffWay) - from STABLE_FAR to nothing at STABLE_GONE.
+  -- Off the plan's way its order is no order you are keeping: the time decides)
+  local pw = {}
+  local sFar, sGone = P.stableFar or Horizon.STABLE_FAR, P.stableGone or Horizon.STABLE_GONE
+  local off = P.offWay or 0
+  local f = (off <= sFar and 1) or (off >= sGone and 0) or (sGone - off) / (sGone - sFar)
+  for x = 1, np0 do pw[x] = f end
   for i, s in ipairs(stops) do
     if s.plan then
       local r = 0
@@ -217,7 +229,7 @@ function Horizon.Solve(P)
               if s.plan then
                 if preFor ~= nd then
                   preFor = nd
-                  for x = 1, np0 do local j = planned[x]; pre[x] = pre[x - 1] + (((ndMask % bit2[j]) < bit[j]) and 1 or 0) end
+                  for x = 1, np0 do local j = planned[x]; pre[x] = pre[x - 1] + (((ndMask % bit2[j]) < bit[j]) and pw[x] or 0) end
                 end
                 po = pre[rank[i]]
               end
