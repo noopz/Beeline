@@ -2104,6 +2104,8 @@ function Next.OffWay(c, start)
     -- anywhere else on the map you came in elsewhere, and all the way to its next step is extra)
     if isTrip(s) then if townAt(start.m, start.w) then return 0 end; leg = 0; break end
     local w = s.m and not s.unknown and Next.KIND[s.k] and wpos(s)
+    -- (its step before on another map: the way in is the trip planner's, a search a solve can't afford (perf) - on the way)
+    if w and s.m ~= t1.m then return 0 end
     if w then leg = travelSecs({ w = w, st = s, m = s.m, x = s.x, y = s.y }, to1); break end
   end
   if not leg then return 0 end -- (no step of the plan before it to say where its way comes from: on it)

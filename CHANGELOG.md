@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.14.2 - 2026-12-05
+- Faster card updates when you're well off your plan: the addon remembers how far ahead it already looked and re-checks only the steps that can change. In our slowest test state, taking or handing in a quest is about a quarter quicker, and a refresh about 40% quicker.
+- Card: if the plan's previous step was in another zone, you count as on the plan's way, so the card doesn't search for trips to measure it.
+
 ## 3.14.1 - 2026-12-05
 - Card: right after a flight, standing by the flight master counts as being on the plan's way, so the card doesn't treat a normal landing as being off route.
 - Card: getting back on the plan from where you are looks less far ahead before deciding. It's a little quicker and picks the same.

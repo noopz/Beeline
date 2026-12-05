@@ -1733,12 +1733,14 @@ local function worldReady() Engine.placeReady = true end -- (PLAYER_ENTERING_WOR
 -- for anything else, the run is checked again in the background after each refresh that used it (a slice a frame); a
 -- step found not done there ends the run just before it (the steps before it were found done on the way) and refreshes.
 local doneRun = { list = nil, k = 0, step = nil, key = nil }
+local walkMemo = {} -- (Engine.Compute: the walk past the run, remembered - see there)
+Engine.walkMemoN, Engine.walkMemoMiss = 0, 0
 Engine.doneRunMiss = 0 -- (the simulator: times the check found the run wrong)
 -- One generation for your route state (Engine.stateGen): Engine.StateChanged() after anything that can make a done step
 -- not done (a skip or tick taken back, a quest back from "not doing", a route or place change). The done run is kept
 -- for one generation (doneKey).
 Engine.stateGen = 0
-function Engine.StateChanged() Engine.stateGen = Engine.stateGen + 1; doneRun.list = nil; doneRun.k = 0 end
+function Engine.StateChanged() Engine.stateGen = Engine.stateGen + 1; doneRun.list = nil; doneRun.k = 0; walkMemo = {} end
 Engine.ForgetDone = Engine.StateChanged -- (callers outside the engine, tests and tools)
 -- quests gone from your log since the last look (QUEST_REMOVED, further down): one not handed in forgets the run
 local removed = {}
@@ -1778,12 +1780,13 @@ local function verifyDone(wrong)
   if not wrong then return end
   Engine.doneRunMiss = Engine.doneRunMiss + 1
   if not settling and ns.Why then ns.Why("donerun", "step " .. wrong .. " is not done after all: the plan is looked at again from there") end
-  cutRun(wrong)
+  cutRun(wrong); walkMemo = {}
   if not settling then Engine.RefreshBg() end
 end
 local function verifyFail() verify = nil; if settling then Engine.doneRunMiss = Engine.doneRunMiss + 1 end; Engine.StateChanged() end
 local function verifyAbort(job) if verify == job then verify = nil end end
-local function checkRun(list, k)
+-- (more: the remembered walk's done steps past the run too - { from, to, skip = { [step] = true }: the ones it passed over })
+local function checkRun(list, k, more)
   local key = doneRun.key
   if verify then ns.Jobs.Cancel("verify") end
   verify = ns.Jobs.Post("verify", function()
@@ -1792,6 +1795,13 @@ local function checkRun(list, k)
       if doneRun.list ~= list or doneRun.key ~= key then return nil end -- (reset meanwhile)
       if j > doneRun.skipFrom0 and j <= doneRun.skipTo0 then -- (the part of the plan your place in it passes)
       elseif Engine.Status(j) ~= "done" and not isExtra(list, j, takenNow()) then return j end
+    end
+    if more then
+      for j = more.from, more.to do
+        if j % 16 == 0 then ns.MaybeYield() end
+        if doneRun.list ~= list or doneRun.key ~= key then return nil end
+        if not more.skip[j] and not (j > doneRun.skipFrom0 and j <= doneRun.skipTo0) and Engine.Status(j) ~= "done" and not isExtra(list, j, takenNow()) then return j end
+      end
     end
     return nil
   end, { budget = 0.5, logAs = "donerun", done = verifyDone, fail = verifyFail, abort = verifyAbort })
@@ -2084,16 +2094,57 @@ function Engine.Compute()
     return false
   end
   local function leftForTrip(i) return list[i].added and list[i].k == "fp" and not ridesAlong(i) end
-  for i = start, #list do
-    local st = look(i)
-    if st ~= "done" and extra(i) then st = "extra" end
-    if st == "extra" then sawExtra = true
-    elseif st ~= "done" then
-      if waits(st) then passedOver(i, st)
-      elseif stray(i) then -- (a no-progress quest's step at a visit you are past: Engine.StrayInLog)
-      elseif leftForTrip(i) then -- (left for its trip: see above)
-      else found = i; break end
-    elseif runLen == i - 1 then runLen = i end
+  -- step i as the walk reads it: "done", "extra", "pass" (waits, stray, left for its trip: passed over) or "do"
+  local function kind(i, st)
+    st = st or look(i)
+    if st ~= "done" and extra(i) then return "extra", st end
+    if st == "done" then return "done", st end
+    if waits(st) then return "pass", st end
+    if stray(i) or leftForTrip(i) then return "pass", st end -- (a no-progress quest's step at a visit you are past: Engine.StrayInLog; left for its trip: see above)
+    return "do", st
+  end
+  -- The walk remembered (walkMemo): from the run of done steps to the step found, the steps it passed over. Next time,
+  -- with the same run, key and pick from behind you, only those and the step found are looked at again - the done ones
+  -- between stay done as the run's do (the same resets: doneKey; and the same background check, checkRun). A player
+  -- who drifts off the plan has hundreds of steps passed over before the first to do (600-1,100 in the perf battery's
+  -- drifted states, every refresh)
+  local wm = walkMemo
+  local memoUsed, memoSkip
+  local reuse = use and wm.list == list and wm.key == key and wm.start == start and wm.taken == taken and wm.found ~= nil
+  local mFound, mFallback, mFull, mExtra
+  if reuse then
+    for _, i in ipairs(wm.passed) do
+      local k, st = kind(i)
+      if k == "extra" then mExtra = true
+      elseif k == "pass" then mFallback = mFallback or (waits(st) and i) or mFallback; if st == "full" then mFull = mFull or i end
+      elseif k == "do" then reuse = false; break end
+    end
+    if reuse and kind(wm.found) ~= "do" then reuse = false end
+    if reuse then mFound = wm.found; Engine.walkMemoTry = (Engine.walkMemoTry or 0) + 1 end
+  end
+  if reuse and not Engine.CHECK_RUN_NOW then
+    found, fallback, firstFull, sawExtra, runLen = mFound, mFallback, mFull, mExtra, wm.runLen
+    Engine.walkMemoN = (Engine.walkMemoN or 0) + 1
+    memoUsed, memoSkip = true, wm.skip
+  else
+    local passed = {}
+    for i = start, #list do
+      local k, st = kind(i)
+      if k == "extra" then sawExtra = true; passed[#passed + 1] = i
+      elseif k == "pass" then passed[#passed + 1] = i; if waits(st) then passedOver(i, st) end
+      elseif k == "do" then found = i; break
+      elseif runLen == i - 1 then runLen = i end
+    end
+    Engine.walkLen = (found or #list) - start -- (the steps looked at: tests, perf)
+    -- (the tests' check, Engine.CHECK_RUN_NOW: the remembered walk must read as the whole walk does)
+    if reuse and (mFound ~= found or mFallback ~= fallback or mFull ~= firstFull or (mExtra or false) ~= (sawExtra or false)) then
+      Engine.walkMemoMiss = (Engine.walkMemoMiss or 0) + 1
+      Engine.walkMemoWhy = string.format("found %s/%s fallback %s/%s full %s/%s extra %s/%s", tostring(mFound), tostring(found), tostring(mFallback), tostring(fallback), tostring(mFull), tostring(firstFull), tostring(mExtra), tostring(sawExtra))
+    end
+    if use and found and not Engine.noPlace then
+      local skip = {}; for _, i in ipairs(passed) do skip[i] = true end
+      walkMemo = { list = list, key = key, start = start, taken = taken, found = found, passed = passed, skip = skip, runLen = runLen }
+    else walkMemo = {} end
   end
   -- (not below your place in the plan: the floor. Only a step of a quest in your log is kept out down there - one you
   -- took up again from the part you passed. A pick-up waiting for a level or room in your log, a hand-in waiting for
@@ -2171,7 +2222,7 @@ function Engine.Compute()
   if not Engine.noPlace then
     doneRun.list, doneRun.key, doneRun.k, doneRun.step = list, key, runLen, list[runLen]
     doneRun.skipFrom0, doneRun.skipTo0 = skipFrom or 0, skipTo or -1
-    if use and runLen > 0 and not Engine.CHECK_RUN_NOW then checkRun(list, start - 1) end
+    if use and runLen > 0 and not Engine.CHECK_RUN_NOW then checkRun(list, start - 1, memoUsed and found and { from = start, to = found - 1, skip = memoSkip } or nil) end
   end
   -- (nothing on the route to do now, only steps that wait - for your level, an earlier quest: done for now. The card
   -- says so and offers your next home bases, rather than a step you can't do)
