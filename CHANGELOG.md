@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.14.1 - 2026-12-05
+- Card: right after a flight, standing by the flight master counts as being on the plan's way, so the card doesn't treat a normal landing as being off route.
+- Card: getting back on the plan from where you are looks less far ahead before deciding. It's a little quicker and picks the same.
+
 ## 3.14.0 - 2026-12-05
 - Card: when you're well off the plan's way, the card weighs the plan's order less and work near you more. It decides by how long the walk actually takes, not by a fixed distance rule. Mount Hyjal was the case: from the Winterspring crossing, the card now does the foothills first and takes the summit flight path after, instead of sending you up to the summit straight away.
 - Card: getting back on the plan from where you are is now decided by the plan's own clock. If doing the next step here, before a trip, saves time, the card does it. A few fixed distance limits are gone.

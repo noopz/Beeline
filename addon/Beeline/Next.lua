@@ -1197,7 +1197,7 @@ end
 -- -> the first step of the plan to do on your map past the trip (within Next.REJOIN_SCAN steps), for the plan's clock to
 -- price (Next.RejoinLoses: here first against the plan's way); and, for a plan without a clock, the first of
 -- Next.REJOIN_MIN or more of them in a row past at most Next.REJOIN_ERRAND seconds of its work elsewhere (or nil)
-Next.REJOIN_SCAN, Next.REJOIN_MIN, Next.REJOIN_ERRAND = 250, 4, 600
+Next.REJOIN_SCAN, Next.REJOIN_MIN, Next.REJOIN_ERRAND, Next.REJOIN_LOOK = 250, 4, 600, 1800
 function Next.LocalBlock(list, planned, pm)
   local trip = list[planned]
   if not (pm and trip and trip.to and trip.to ~= pm) then return nil end
@@ -1215,10 +1215,16 @@ function Next.LocalBlock(list, planned, pm)
           if n >= Next.REJOIN_MIN and away <= Next.REJOIN_ERRAND then return first, j0 end
         end
       elseif st ~= "done" then
+        -- (past the first block here, with the plan's clock to price it, the rest is not looked at: the bounds below are
+        -- only for a plan without one - perf, a step's status each)
+        if first and tonumber(list[first].dt) then return first, nil end
         if st == "todo" and j0 then j0, n = nil, 0 end -- (a few steps here, then away again: not worth leaving the plan for)
         -- (the plan's own work elsewhere first - waiting ones too, the plan does them on that visit; a stop the route only
         -- took in is a prize, not the plan's way)
         if not s.inserted then away = away + ((s.k == "obj" and tonumber(s.work)) or Next.SERVICE[s.k] or 15) end
+        -- (a candidate bound, not the decision: this much of the plan's work elsewhere first and it comes back here as a
+        -- later visit - the clock would price it a loss anyway)
+        if not first and away > Next.REJOIN_LOOK then return nil end
       end
     end
   end
@@ -2071,8 +2077,8 @@ end
 
 -- the order of the stops -> true when there is one to solve (c.P, c.res, c.pick, c.pst)
 -- How far you are off the plan's way, in seconds: the way to its next step from where you stand, less the plan's own
--- way to it - from its step before (where following the plan has you), or nothing after a trip (you arrive where the plan
--- sends you; the trip's landing is the plan's start). Following the plan it is about nothing; come in at another spot
+-- way to it - from its step before (where following the plan has you); after a trip, nothing by a flight master of the
+-- map (you landed where it sends you), else all of it. Following the plan it is about nothing; come in at another spot
 -- (the Winterspring crossing into Mount Hyjal, the summit's flight path 2,900 yd up the road), joined mid-zone, or
 -- ridden off, it is the extra way - on the map of the plan's next step (from another zone, getting there is the trip). The solve's plan-order cost and the card's confusion price fade with it
 -- (Horizon.STABLE_FAR to STABLE_GONE): the plan's order is a guide for someone on its way, not someone elsewhere.
@@ -2094,7 +2100,9 @@ function Next.OffWay(c, start)
   local leg = nil
   for j = p1 - 1, math.max(1, p1 - 30), -1 do
     local s = list[j]
-    if isTrip(s) then leg = 0; break end -- (after a trip: from where you land, which is where you are)
+    -- (after a trip: by a flight master of this map you are where it lands you - the plan's way on from there is its own;
+    -- anywhere else on the map you came in elsewhere, and all the way to its next step is extra)
+    if isTrip(s) then if townAt(start.m, start.w) then return 0 end; leg = 0; break end
     local w = s.m and not s.unknown and Next.KIND[s.k] and wpos(s)
     if w then leg = travelSecs({ w = w, st = s, m = s.m, x = s.x, y = s.y }, to1); break end
   end
