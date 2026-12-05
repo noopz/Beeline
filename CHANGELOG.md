@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.13.2 - 2026-12-05
+- Plans: Gyromast's Revenge is now in all 28 Alliance plans, right after Gyromast's Retrieval in Darkshore. Turn the key and fight the Threshwackonator 4100, then hand in. It's one scripted elite you can take alone. The plans used to leave it out as a group quest. Thanks Gisborne for the report.
+- Plans: nothing else changes. Horde plans are unchanged. QuestieDB is unchanged.
+
 ## 3.13.1 - 2026-12-04
 - Card: three more of its "is this close?" checks now measure how far you actually walk, not the straight line: whether a stop is on the way, how near the card holds you to the step it showed, and whether you're still at the same place. A stop across a ridge or river no longer counts as close.
 
