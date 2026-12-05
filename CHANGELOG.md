@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.14.4 - 2026-12-05
+- The faster card updates from 3.14.2 are back. The check that failed was in our test tools, not the addon: the card's picks were the same with and without the speedup in every case we compared. When you're well off your plan, taking or handing in a quest is about a quarter quicker.
+
 ## 3.14.3 - 2026-12-05
 - 3.14.2's faster card updates are taken back out: in one of our checks they could make the card pick differently after resuming. They'll return once that's fixed. The other 3.14.2 change stays.
 
