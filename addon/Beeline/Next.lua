@@ -907,7 +907,14 @@ function Next.CommitShown(i)
   if C and s and C.set[s] then C.lead = s; return end
   -- (a trip on the card - Fly to Eastern Plaguelands - is the work too: what is worth doing before it was weighed when
   -- the card first showed it; on the way to the flight master, only a stop you are standing at comes first)
-  if s and isTrip(s) then Next.commit = { lead = s, set = { [s] = true }, steps = { s }, trip = s, live = {} }; return end
+  -- (where you stood when it showed: you have started on the trip once you moved off from there, Next.TripStarted)
+  if s and isTrip(s) then
+    local ep = E and E.pos
+    local p0
+    if ep and gclock() - (ep[4] or 0) < 3 then p0 = { ep[1], ep[2], ep[3] } else local x, y, i2 = HBD:GetPlayerWorldPosition(); if x then p0 = { x, y, i2 } end end
+    Next.commit = { lead = s, set = { [s] = true }, steps = { s }, trip = s, live = {}, p0 = p0 }
+    return
+  end
   local w = s and not s.unknown and Next.KIND[s.k] and s.m and wpos(s)
   if not w then Next.commit = nil; return end
   -- (its spread: how far its places reach from the card's step, a kill area's radius with them)
@@ -955,6 +962,15 @@ function Next.CommitShown(i)
     live = {}, best = d0, d0 = d0, lastD = d0, lastT = d0 and gclock(), ready = ready, moved = 0 }
 end
 ns.On("FR_STEP", function() local E = ns.Engine; if E and E.CardAt then pcall(Next.CommitShown, E.CardAt()) end end)
+-- the trip the card shows (Next.commit.trip): started on once you are Next.COMMIT_START yards off from where it first
+-- showed (or on another continent: a hearth, a flight), and from then on for good
+function Next.TripStarted(C, px, py, pinst)
+  if not (C and C.trip) then return false end
+  if C.started then return true end
+  local p0 = C.p0
+  if not (p0 and px) or p0[3] ~= pinst or (px - p0[1]) ^ 2 + (py - p0[2]) ^ 2 > Next.COMMIT_START ^ 2 then C.started = true end
+  return C.started or false
+end
 local function forgetCommit() Next.commit, Next.commitLeft, Next.leftWork = nil, nil, nil end
 ns.On("FR_ROUTE_CHANGED", forgetCommit)
 -- (a new session - a /reload, a login - starts without the solve's last pick and the quest it took from behind you
@@ -2282,7 +2298,11 @@ local function choosePick(c)
   local closePrize = pst and pst.w and pst.w[3] == pinst and (pst.visit or (pst.opt and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= holdR ^ 2
     and (walkLine(c.here and c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil, pst.st or pst, px, py, pinst) or 0) <= holdR))
   -- (the card already on this trip, Next.commit: a prize comes first now only at its NPC, Next.PASS_NEAR)
-  local tripHeld = C and C.trip and C.trip == list[planned] and pst and (pst.opt or pst.visit or pst.early or pst.behind) and not c.pf
+  -- (once you have started on it - moved off from where the card showed it, Next.TripStarted. Before that the card has
+  -- only shown it: a prize close by on foot is weighed as for any trip of the plan's (closePrize, below), and said. Held
+  -- from the first look, the card kept a level 31 hunter's flight to Stranglethorn over Hillsbrad's Hoard 207 yd away
+  -- that its own solve had picked - the solve and the card disagreeing, t10-rep-hb on the nine-zone plans)
+  local tripHeld = C and C.trip and C.trip == list[planned] and Next.TripStarted(C, px, py, pinst) and pst and (pst.opt or pst.visit or pst.early or pst.behind) and not c.pf
     and not (pst.w and pst.w[3] == pinst and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2)
   if tripHeld then
     if ns.Why then ns.Why("next", "kept the plan's step " .. planned .. ": the trip on the card, " .. tostring(pst.st and pst.st.name or "a stop") .. " not at hand") end

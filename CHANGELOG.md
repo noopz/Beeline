@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.14.5 - 2026-12-05
+- Card: a flight or trip on the card no longer locks it before you've set off. Until you've moved off, a quest close by on foot that's worth doing before you leave comes first, and the card says why. Once you're on your way, the trip holds as before. Seen in Hillsbrad: the card sent a hunter to fly to Stranglethorn while Hillsbrad's Hoard was 200 yards away and wouldn't come up again.
+
 ## 3.14.4 - 2026-12-05
 - The faster card updates from 3.14.2 are back. The check that failed was in our test tools, not the addon: the card's picks were the same with and without the speedup in every case we compared. When you're well off your plan, taking or handing in a quest is about a quarter quicker.
 
