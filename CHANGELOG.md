@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.14.3 - 2026-12-05
+- 3.14.2's faster card updates are taken back out: in one of our checks they could make the card pick differently after resuming. They'll return once that's fixed. The other 3.14.2 change stays.
+
 ## 3.14.2 - 2026-12-05
 - Faster card updates when you're well off your plan: the addon remembers how far ahead it already looked and re-checks only the steps that can change. In our slowest test state, taking or handing in a quest is about a quarter quicker, and a refresh about 40% quicker.
 - Card: if the plan's previous step was in another zone, you count as on the plan's way, so the card doesn't search for trips to measure it.
