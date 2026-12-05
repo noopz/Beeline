@@ -957,7 +957,86 @@ end
 ns.On("FR_STEP", function() local E = ns.Engine; if E and E.CardAt then pcall(Next.CommitShown, E.CardAt()) end end)
 local function forgetCommit() Next.commit, Next.commitLeft, Next.leftWork = nil, nil, nil end
 ns.On("FR_ROUTE_CHANGED", forgetCommit)
-ns.OnFreshSession(forgetCommit)
+-- (a new session - a /reload, a login - starts without the solve's last pick and the quest it took from behind you
+-- too: what of them carries over comes from your saved variables, Next.SaveHeld / Next.RestoreHeld)
+ns.OnFreshSession(function() forgetCommit(); Next.Forget(); Next.taken = nil end)
+
+-- What the card holds survives a /reload (and a relog soon after): the same game state gives the same card. The work it
+-- committed to (Next.commit: its steps, heading there or at it, the nearest you came), the solve's last pick (its
+-- margin, Next.MARGIN), the quest it took from behind you (Next.taken) and the work you clearly left (Next.leftWork)
+-- were memory only, and a /reload re-solved from scratch: the card jumped to whatever a fresh solve liked, on 7 of 24
+-- mid-walk reloads along a night elf druid's Darkshore and Ashenvale (tools/offplan-lane.js --reload). Kept by step key
+-- (Engine.Key: the stops added again at login get the same keys), per character, with the clock's time; taken back by
+-- the first solve that finds the steps (pick), at most Next.HELD_SECS later and at the same level, on the same route.
+Next.HELD_SECS = 900
+Next.HELD_WAIT = 15 -- seconds of the session's clock the first solves wait for the steps (the login's added stops come at +3 s)
+local held -- (the saved one, until a solve takes it back)
+function Next.SaveHeld()
+  local E, list = ns.Engine, BeelineData and BeelineData.steps
+  if not (ns.char and E and E._planIndex and list) then return end
+  local idx = E._planIndex().idx
+  local function k(s) local j = s and idx[s]; return j and E.Key(j) or nil end
+  local h = { r = BeelineData.id, t = clock(), lvl = UnitLevel and UnitLevel("player") or 0 }
+  local C = Next.commit
+  if C and not C.trip then
+    local keys = {}
+    for _, s in ipairs(C.steps) do keys[#keys + 1] = k(s) end
+    if k(C.lead) then h.c = { lead = k(C.lead), keys = keys, engaged = C.engaged or nil, started = C.started or nil, best = C.best, d0 = C.d0 } end
+  end
+  if last and last.pickStep then h.pick, h.saves, h.ready = k(last.pickStep), last.saves, last.ready end
+  if Next.taken then h.taken = k(Next.taken) end
+  local LW = Next.leftWork
+  if LW then
+    local keys = {}
+    for s in pairs(LW.set) do keys[#keys + 1] = k(s) end
+    h.left = { keys = keys, w = LW.w, spread = LW.spread, ago = gclock() - LW.t }
+  end
+  ns.char.held = (h.c or h.pick or h.taken or h.left) and h or nil
+end
+ns.On("PLAYER_LOGOUT", function() pcall(Next.SaveHeld) end)
+function Next.LoadHeld()
+  local h = ns.char and ns.char.held
+  if ns.char then ns.char.held = nil end
+  held = nil
+  if type(h) == "table" and clock() - (tonumber(h.t) or 0) <= Next.HELD_SECS and h.lvl == (UnitLevel and UnitLevel("player") or 0) then
+    held = h; held.until_ = gclock() + Next.HELD_WAIT
+  end
+end
+ns.On("FR_LOADED", function() pcall(Next.LoadHeld) end)
+-- (the first solves after a login: the held card back, once its steps are there) -> nothing
+local function restoreHeld(list)
+  local h = held
+  if not h then return end
+  local E = ns.Engine
+  if gclock() > h.until_ or not (BeelineData and BeelineData.id == h.r) then held = nil; return end
+  local byKey = {}
+  for j = 1, #list do local key = E.Key(j); if key then byKey[key] = j end end
+  local function need(key) return key == nil or byKey[key] ~= nil end
+  if not (need(h.pick) and need(h.taken) and need(h.c and h.c.lead)) then return end -- (not all there yet: the login's added stops)
+  held = nil
+  if h.c then
+    local j = byKey[h.c.lead]
+    if E.Status(j) == "todo" or E.Status(j) == "notready" then
+      Next.CommitShown(j)
+      local C = Next.commit
+      if C and C.lead == list[j] then
+        for _, key in ipairs(h.c.keys or {}) do local t = byKey[key] and list[byKey[key]]; if t and not C.set[t] then C.set[t] = true; C.steps[#C.steps + 1] = t end end
+        C.engaged, C.started = h.c.engaged or C.engaged, h.c.started or C.started
+        if tonumber(h.c.best) and (not C.best or h.c.best < C.best) then C.best = h.c.best end
+        if tonumber(h.c.d0) then C.d0 = h.c.d0 end
+      end
+    end
+  end
+  if h.pick and byKey[h.pick] then local j = byKey[h.pick]; last = { sig = nil, at = -math.huge, pick = j, pickStep = list[j], saves = h.saves, ready = h.ready } end -- (ready: the hand-in rule put it there, Next.ReadyFirst)
+  if h.taken and byKey[h.taken] then Next.taken = list[byKey[h.taken]] end
+  if h.left then
+    local set = {}
+    for _, key in ipairs(h.left.keys or {}) do local t = byKey[key] and list[byKey[key]]; if t then set[t] = true end end
+    if next(set) then Next.leftWork = { set = set, w = h.left.w, spread = h.left.spread or 0, t = gclock() - (tonumber(h.left.ago) or 0) } end
+  end
+  commitWhy("the card as it was before the reload: " .. tostring(h.pick or (h.c and h.c.lead) or "-"))
+end
+Next._restoreHeld = restoreHeld -- (tests)
 
 -- a quest in your log finished since the card took on its work (C.ready: those ready then), whose hand-in on the route
 -- is near you (COMMIT_READY_NEAR) or clearly nearer than the work (COMMIT_READY_MARGIN) -> that hand-in's step, or nil.
@@ -2381,6 +2460,7 @@ local function pick(planned)
   -- (your level too: a level-up wakes the pick-ups that waited for it)
   local sig = table.concat({ planned, #list, load, math.floor(px / 15), math.floor(py / 15), pinst or 0, tostring(d), math.min(bags, 7), (UnitLevel and UnitLevel("player")) or 0 }, ":")
   local now = GetTime and GetTime() or 0
+  if held then restoreHeld(list) end -- (the card as it was before a /reload: Next.LoadHeld)
   -- the pick on the card, by the step table: a stop inserted before it shifts its index
   if last and last.pickStep then
     local j = last.pick

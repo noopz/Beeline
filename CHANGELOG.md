@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.13.0 - 2026-12-04
+- Card: a quest in your log that the plan doesn't have is now part of your route. The card places its objectives from the game's own quest markers, and once you finish it, sends you to hand it in. It does the quest when it's cheap and close by, then goes back to the plan. Gyromast's Revenge in Darkshore was the case: after Gyromast's Retrieval, the card ignored the robot and sent you to a cave for mushrooms. Group, dungeon and raid quests, and quests gone gray, are still left out. Thanks Gisborne for the report.
+- Card: a /reload no longer changes what the card shows. What it had committed to was kept only in memory and lost on reload, so the route could look completely different after one, especially in Darkshore and Ashenvale.
+
 ## 3.12.2 - 2026-12-04
 - Silithus, Un'Goro Crater and Felwood: each stay is now ordered by how far you actually walk. 3.12.1's camp-by-camp order sometimes made a stay longer, and that is undone. A new order is used only when it walks less and crosses the map no more often than the plan's own. No plan walks further or gets slower to 60. Felwood gains the most: Horde plans cross the zone about a third less often.
 - Horde plans reach 60 about 10-18 minutes sooner than 3.12.0, Alliance plans up to a few minutes sooner.

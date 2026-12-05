@@ -274,10 +274,144 @@ local function sideStops()
   end
   return added
 end
-Engine.SideStops = sideStops
+
+----------------------------------------------------------------------------------------------------------------
+-- Any other quest in your log the route has no steps for: a follow-up your plan left out (Gyromast's Revenge, taken
+-- at the hand-in of Gyromast's Retrieval - the plan's chain ends there), a quest you picked up yourself. Its stops come
+-- from the game, as at level 60's "Finish what's left" (ClearLog.Stops): its objective lines by index, each placed by
+-- the plan's data when it has a step of the quest, else by the game's own quest marker on your map (Spots.Marker), else
+-- where the game routes you for it (C_QuestLog.GetNextWaypoint); its hand-in from the plan's hand-in spots
+-- (BeelineEnders: then Inserts.lua adds it once finished, as for any quest), else the game's marker once it is finished.
+-- Each stop is added where it costs least on your route, as a side quest's are (InsertStop, the same bound: never a long
+-- way round), and from there it is a prize like any added stop: the solve does it now when its XP (the game's level for
+-- it, Engine.QuestXP) beats the way there - right here it does, across the zone it waits for the plan to pass by.
+-- Not: a quest the game tags for a group, a dungeon or a raid (GetQuestTagInfo), an elite quest of the card's own list
+-- (Elite.lua asks), one you said you're not doing, a gray one that leads nowhere (Engine.GrayDrop), and not on a side
+-- trip. Once per log change (FR_STATE) and after a login or a route change (Engine.PASSES, with the side quests).
+----------------------------------------------------------------------------------------------------------------
+Engine.LOG_TAG_SKIP = { [1] = true, [62] = true, [81] = true } -- the game's quest tags: Group, Raid, Dungeon
+local logTag = {} -- [quest] = its tag ID (0: none), asked once a session
+local logMemo = {} -- [quest] = { list, sig }: its stops fitted for this route and this much progress (nothing to do again)
+local logMiss = {} -- [quest:kind:objective] = { list, x, y, t }: no place on the route last time (asked again as for side quests)
+local function tagOf(q)
+  local t = logTag[q]
+  if t == nil then
+    local ok, id = pcall(GetQuestTagInfo, q)
+    if ok and type(id) == "table" then id = id.tagID end
+    t = (ok and tonumber(id)) or 0
+    logTag[q] = t
+  end
+  return t
+end
+local planQs = { list = nil, gen = -1, set = nil } -- the quests the route has steps of its own for (any kind)
+local function routeQuests(list)
+  if planQs.list ~= list or planQs.gen ~= (list._gen or 0) then
+    local set = {}
+    for _, s in ipairs(list) do if s.q and not s.logq then set[s.q] = true end end
+    planQs.list, planQs.gen, planQs.set = list, list._gen or 0, set
+  end
+  return planQs.set
+end
+local function logStops()
+  local list = steps()
+  local d = BeelineData
+  if not (d and #list > 0 and Engine.current and ns.ClearLog and ns.ClearLog.Stops) or d.dungeon or d.special or d.branch then return false end
+  local set = State.LogSet and State.LogSet()
+  if not set then return false end
+  local onRoute = routeQuests(list)
+  local me = UnitLevel and UnitLevel("player") or 1
+  local px, py, pinst = HBD:GetPlayerWorldPosition()
+  local pm = State.Position()
+  local added = false
+  local zoneMaps -- (lazy: on a zone you picked, only its maps - as a side quest's stops)
+  local qs = {}
+  for q in pairs(set) do
+    if not onRoute[q] and not sideData(q) and not (ns.ELITE_QUESTS and ns.ELITE_QUESTS[q]) and not State.IsCompleted(q) and not ns.Nope(q)
+      and not Engine.LOG_TAG_SKIP[tagOf(q)] and not (ns.ClearLog.Dungeon and ns.ClearLog.Dungeon(q)) then
+      qs[#qs + 1] = q
+    end
+  end
+  table.sort(qs) -- (one order every time: the stops go in the same way after a /reload)
+  local levels = {} -- (the game's level for each: its log line)
+  if #qs > 0 then for _, id, lv in State.LogQuests() do levels[id] = tonumber(lv) end end
+  local lastFor = {} -- [quest level] = the last step the plan has you at most SIDE_LATE levels above it (one walk per level)
+  for _, q in ipairs(qs) do
+    ns.MaybeYield()
+    local ql = levels[q] or (ns.QuestLevel and ns.QuestLevel(q))
+    local gray = type(ql) == "number" and Engine.GrayDrop and Engine.GrayDrop(q, me, ql) == true
+    -- (its progress and your level: unchanged since its stops were all fitted on this route - nothing to look at, no
+    -- walk over the route per log update)
+    local Qs = State.Quest(q)
+    local sig = me .. (State.QuestReady(q) and ":r" or ":")
+    for _, o in ipairs((Qs and Qs.objectives) or {}) do sig = sig .. (o.finished and "1" or "0") end
+    local memo = logMemo[q]
+    if memo and memo.list == list and memo.sig == sig then gray = true end
+    local allIn = true
+    if not gray then
+      local stops = ns.ClearLog.Stops(q, ns.ClearLog.Title(q)) -- (its name in your language: the game's, else our data's)
+      local ready = State.QuestReady(q)
+      -- (only while the quest is worth it: up to the last step the plan has you at most SIDE_LATE levels above it)
+      local lastI = type(ql) == "number" and lastFor[ql] or nil
+      if type(ql) == "number" and lastFor[ql] == nil then
+        for j in ipairs(list) do local L = Engine.PlanLevel(j); if L then lastI = lastI or 0; if L <= ql + Engine.SIDE_LATE then lastI = j end end end
+        lastFor[ql] = lastI or false
+      end
+      lastI = lastI or nil
+      for _, s in ipairs(stops) do
+        -- (a hand-in the plan's spots know: Inserts.lua adds it when the quest is finished, priced as any)
+        local skip = (s.k == "turnin" and (not ready or (BeelineEnders and BeelineEnders[q]))) or (s.k == "obj" and ready)
+        -- (a place the game gave for a stop the data has none for: the marker on your map first, Spots.Marker)
+        if not skip and s.unknown and ns.Spots and ns.Spots.Marker and pm then
+          local mx, my = ns.Spots.Marker(q, pm)
+          if mx then s.m, s.x, s.y, s.unknown = pm, mx, my, nil end
+        end
+        if not skip and s.m and s.x and not s.unknown then
+          if d.zoneRoute and zoneMaps == nil then zoneMaps = (ns.Stitch and ns.Stitch.ZoneMaps and ns.Stitch.ZoneMaps(d)) or false end
+          local mk = q .. ":" .. s.k .. ":" .. tostring(s.o or "")
+          local miss = logMiss[mk]
+          local recent = miss and miss.list == list and px and miss.x and (px - miss.x) ^ 2 + (py - miss.y) ^ 2 < 3600 and GetTime() - miss.t < 30
+          if recent then allIn = false end
+          if not recent and not (zoneMaps and not zoneMaps[s.m]) then
+            s.clearLog, s.inserted, s.side, s.logq, s.level = nil, true, true, true, ql
+            s.note = s.k == "turnin" and "Added: you finished this one on the way." or "In your quest log, not in your plan: here it costs least."
+            if s.k == "obj" then s.match = s.match or s.text end
+            local why = "a quest in your log the plan has no steps for (" .. tostring(s.name) .. "): where it costs least"
+            local ok = Engine.InsertStop(s, px, py, pinst, { maxCost = 2.5 * Engine.SIDE_OBJ_YD, maxIndex = lastI, why = why })
+            -- (no place on the way - the plan leaves for good: now, when its XP pays for going there and back and the
+            -- work at your pace (Engine.XpPerSec), as a finished quest's hand-in is weighed, Engine.HandInNow. Then the
+            -- solve prices it against what comes next like any added stop)
+            if not ok and s.m == pm and type(ql) == "number" and Engine.QuestXP and Engine.XpPerSec and ns.Travel and ns.Travel.Plan then
+              local pmx, pmy = select(2, State.Position())
+              local _, secs = ns.Travel.Plan({ m = pm, x = pmx, y = pmy }, { m = s.m, x = s.x, y = s.y }, { hearth = false })
+              local work = (s.k == "obj" and (ns.Next and ns.Next.SERVICE and ns.Next.SERVICE.obj or 90)) or 10
+              local xp = Engine.QuestXP(ql, me)
+              if secs and xp > Engine.XpPerSec(me) * (2 * secs + work) then
+                ok = Engine.InsertStop(s, px, py, pinst, { at = Engine.planned or Engine.current, why = string.format("%s: no place on the way, worth going now (~%d XP for ~%d min there and back)", tostring(s.name), xp, math.floor((2 * secs + work) / 60 + 0.5)) })
+              end
+            end
+            if ok then
+              added = true; logMiss[mk] = nil
+            else
+              allIn = false
+              local told = miss and miss.told == list
+              logMiss[mk] = { list = list, x = px, y = py, t = GetTime(), told = list }
+              if not told and ns.Why then ns.Why("side", tostring(s.name) .. ": no place on your route for " .. tostring(s.text or s.k) .. " yet") end
+            end
+          end
+        end
+      end
+      if allIn then logMemo[q] = { list = list, sig = sig } else logMemo[q] = nil end
+    end
+  end
+  return added
+end
+Engine.LogStops = logStops
+ns.On("FR_ROUTE_CHANGED", function() wipe(logMiss); wipe(logMemo) end)
+ns.OnFreshSession(function() wipe(logMiss); wipe(logTag); wipe(logMemo) end)
+Engine.SideStops = function() local a = sideStops(); local b = logStops(); return a or b end
 ns.On("QUEST_ACCEPTED", function(a, b)
   local q = type(b) == "number" and b or a
   if q and sideData(q) and ns.char then ns.char.side = ns.char.side or {}; ns.char.side[q] = true end
 end)
-ns.On("FR_STATE", function() if sideStops() then Engine.Refresh() end end)
+ns.On("FR_STATE", function() if Engine.SideStops() then Engine.Refresh() end end)
 -- (and after a login or a route change: Engine.PASSES)
