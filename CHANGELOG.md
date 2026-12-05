@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.13.1 - 2026-12-04
+- Card: three more of its "is this close?" checks now measure how far you actually walk, not the straight line: whether a stop is on the way, how near the card holds you to the step it showed, and whether you're still at the same place. A stop across a ridge or river no longer counts as close.
+
 ## 3.13.0 - 2026-12-04
 - Card: a quest in your log that the plan doesn't have is now part of your route. The card places its objectives from the game's own quest markers, and once you finish it, sends you to hand it in. It does the quest when it's cheap and close by, then goes back to the plan. Gyromast's Revenge in Darkshore was the case: after Gyromast's Retrieval, the card ignored the robot and sent you to a cave for mushrooms. Group, dungeon and raid quests, and quests gone gray, are still left out. Thanks Gisborne for the report.
 - Card: a /reload no longer changes what the card shows. What it had committed to was kept only in memory and lost on reload, so the route could look completely different after one, especially in Darkshore and Ashenvale.

@@ -2258,6 +2258,7 @@ local function choosePick(c)
   -- leaving the work: the hub loop takes a town's stops before heading out, and held off them the simulated player went
   -- out for one thing and came back for the rest, thin trips 92 -> 147)
   local townHere = pst and pst.w and pst.w[3] == pinst and pst.st and NPC_KIND[pst.st.k] and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= Next.SAME_PLACE ^ 2
+    and (walkLine(c.here and c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil, pst.st, px, py, pinst) or 0) <= Next.SAME_PLACE -- (and on foot)
   if C and (C.started or C.engaged) and cst and byStep[cst] and not (atStop and not C.engaged) and not townHere then
     -- (a pick inside it, or another step of its quest: the same work in the headline - the solve's order there is free)
     if pick and (C.set[list[pick]] or (C.lead.q and C.lead.q > 0 and list[pick].q == C.lead.q)) then
@@ -2285,7 +2286,9 @@ local function choosePick(c)
   -- the plan's next step is a trip: it stays on the card unless the pick is a prize close by (worth doing before you go)
   -- (only within Next.HOLD_NEAR of you; the prize already on the card gets 1.5x that, so it doesn't flip at the edge)
   local holdR = (last and last.pick and last.pick == pick) and Next.HOLD_NEAR * 1.5 or Next.HOLD_NEAR
-  local closePrize = pst and pst.w and pst.w[3] == pinst and (pst.visit or (pst.opt and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= holdR ^ 2))
+  -- (by the walk where the map's walks say the line is too short: a prize over a cliff is not "close")
+  local closePrize = pst and pst.w and pst.w[3] == pinst and (pst.visit or (pst.opt and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= holdR ^ 2
+    and (walkLine(c.here and c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil, pst.st or pst, px, py, pinst) or 0) <= holdR))
   -- (the card already on this trip, Next.commit: a prize comes first now only at its NPC, Next.PASS_NEAR)
   local tripHeld = C and C.trip and C.trip == list[planned] and pst and (pst.opt or pst.visit or pst.early or pst.behind) and not c.pf
     and not (pst.w and pst.w[3] == pinst and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2)
@@ -2362,6 +2365,12 @@ local function choosePick(c)
   if keep then
     local kw, nw = byStep[last.pick].w, fw
     samePlace = kw and nw and kw[3] == nw[3] and (kw[1] - nw[1]) ^ 2 + (kw[2] - nw[2]) ^ 2 <= Next.SAME_PLACE ^ 2
+    -- (and on foot: the two sides of a cliff are no one place - Travel.WalkYd, as yards of line)
+    if samePlace and ns.Travel and ns.Travel.WalkYd then
+      local ks, ns2 = byStep[last.pick], res.first
+      local wy = ks and ns2 and ks.m and ns2.m and ks.m == ns2.m and ns.Travel.WalkYd(ks, ns2)
+      if wy and wy / OFFNET > Next.SAME_PLACE then samePlace = false end
+    end
   end
   if keep then
     P.first = last.pick
@@ -2724,7 +2733,7 @@ end
 -- another map than both, at most CONFUSION_CAP - times CONFUSION_GENERIC when the reason the card can give names no
 -- payoff ("on the way - the whole route from here is shorter"). -> price, a few words on why
 Next.CONFUSION = 1
-Next.CONFUSION_WAY_YD = 40 -- yards: a pick this close to the straight way from you to the plan's target is on the way: no price
+Next.CONFUSION_WAY_YD = 40 -- yards: a pick this close to the straight way from you to the plan's target, and on foot, is on the way: no price
 Next.CONFUSION_AWAY = 300
 Next.CONFUSION_CAP = 300
 Next.CONFUSION_GENERIC = 2
@@ -2735,19 +2744,31 @@ function Next.ConfusionPrice(i, c)
   local st, s = c.byStep[i], list[i]
   local sw = (st and st.w) or wpos(s)
   if not sw then return 0, "no place" end
-  local pw, pm
+  local pw, pm, tgt
   for j = planned, math.min(#list, planned + 30) do
     local t = list[j]
-    if t.k ~= "fly" and t.k ~= "hearth" and wpos(t) and ns.Engine.Status(j) ~= "done" then pw, pm = wpos(t), t.m; break end
+    if t.k ~= "fly" and t.k ~= "hearth" and wpos(t) and ns.Engine.Status(j) ~= "done" then pw, pm, tgt = wpos(t), t.m, t; break end
   end
-  -- (on the way in the literal sense - within CONFUSION_WAY_YD of the straight way from you to the plan's target: no
-  -- price. Kept off the card, such a stop was walked past and come back for: card walk-pasts 31 -> 37 at scale 1)
-  if pw and c.pinst == pw[3] and pw[3] == sw[3] and ns.Travel and ns.Travel.SegDist
-    and ns.Travel.SegDist(sw[1], sw[2], { c.px, c.py, c.pinst }, pw) <= Next.CONFUSION_WAY_YD then return 0, "on the straight way" end
-  local d = math.huge
-  if pw and pw[3] == sw[3] and pm == s.m then d = math.sqrt((pw[1] - sw[1]) ^ 2 + (pw[2] - sw[2]) ^ 2) end
+  -- by the walk where the map's walks say the line is too short (Travel.WalkYd), as yards of line
+  local W = ns.Travel and ns.Travel.WalkYd
+  local O = (ns.Travel and ns.Travel.OFFNET) or 1.25
   local hm = c.here and c.here[1]
-  if c.pinst == sw[3] and (not hm or hm == s.m) then d = math.min(d, math.sqrt((c.px - sw[1]) ^ 2 + (c.py - sw[2]) ^ 2)) end
+  local me = hm and c.pinst == sw[3] and { m = hm, x = c.here[2], y = c.here[3], w = { c.px, c.py, c.pinst } } or nil
+  local ps = { m = s.m, x = s.x, y = s.y, w = sw }
+  local pt = pw and tgt and { m = pm, x = tgt.x, y = tgt.y, w = pw } or nil
+  local function walk(p, q)
+    local line = math.sqrt((p.w[1] - q.w[1]) ^ 2 + (p.w[2] - q.w[2]) ^ 2)
+    local v = W and p.m and q.m and p.m == q.m and W(p, q)
+    return v and math.max(line, v / O) or line
+  end
+  -- (on the way in the literal sense - within CONFUSION_WAY_YD of the straight way from you to the plan's target, and
+  -- on foot too: it adds at most twice that to the walk there - no price. Kept off the card, such a stop was walked past
+  -- and come back for: card walk-pasts 31 -> 37 at scale 1. Until 3.13 the line alone: round a cliff, over it)
+  if pt and c.pinst == pw[3] and pw[3] == sw[3] and ns.Travel and ns.Travel.SegDist and ns.Travel.SegDist(sw[1], sw[2], { c.px, c.py, c.pinst }, pw) <= Next.CONFUSION_WAY_YD
+    and not (me and pm == hm and s.m == hm and walk(me, ps) + walk(ps, pt) - walk(me, pt) > 2 * Next.CONFUSION_WAY_YD) then return 0, "on the straight way" end
+  local d = math.huge
+  if pt and pw[3] == sw[3] and pm == s.m then d = walk(pt, ps) end
+  if me and (not hm or hm == s.m) then d = math.min(d, walk(me, ps)) end
   local secs, jump
   if d == math.huge then secs, jump = Next.CONFUSION_AWAY, "another zone"
   else
