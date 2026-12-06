@@ -16,6 +16,7 @@ Next.HERE_FAR = 600     -- ...and the plan's visit there ends at a step this far
 Next.NEAR_READY = 500   -- yards: finished quests further than this are left to the plan (a bound on the candidates: Next.Prize decides)
 Next.MARGIN = 40        -- seconds: a new pick must beat keeping the current one by this much (no flip-flopping)
 Next.PASS_NEAR = 40     -- yards: a stop this close is an interrupt (said at once, no margin) - you are at its NPC
+Next.AT_GIVER = 25      -- yards: standing at this quest-giver - the plan's work they have for you now comes first (Next.AtGiver)
 Next.SAME_PLACE = 200   -- yards: the card's stop and a new pick this close together: the order is yours, the card stays
 Next.CARRY = 30         -- seconds: what carrying a finished quest costs (a log slot, the risk it goes gray)
 Next.BEHIND_YD = 2000   -- yards: a pick-up the built-in plan passed as behind you, this close, is a candidate (Next.Prize decides)
@@ -35,7 +36,8 @@ Next.BAG_PRIZE = { [0] = 900, [1] = 500, [2] = 300, [3] = 200, [4] = 120, [5] = 
 function Next.Enabled() return ns.db and ns.db.smartNext ~= false end
 -- the special rules on top of the solve, each one switch (measured with the pick audit: tools/pick-audit.js --addon)
 Next.rules = { readyFirst = true, behindTravel = true, behindAhead = true, localBlock = true, visitNear = true, visitHere = true, pickupFirst = true, returnPickup = true, behind = true, belowFloor = true, ownAtFrom = true,
-  commit = true } -- (commit: Next.commit, the card holds the work it shows - docs/research/live-routing.md)
+  commit = true, atGiver = true } -- (commit: Next.commit, the card holds the work it shows - docs/research/live-routing.md;
+  -- atGiver: Next.AtGiver, the plan's work at the quest-giver you stand at first)
 
 local wpos = ns.Util.WPos
 local isTrip = ns.Engine.IsTrip
@@ -1707,22 +1709,29 @@ local function gatherWindow(c)
   c.holdPlanned, c.holdAt, c.count, c.scanEnd, c.wload, c.from = holdPlanned, holdAt, count, scanEnd, wload, from
 end
 
--- the quest-giver you stand at (Next.PASS_NEAR) -> their name, or nil: the one the card had you at (its last pick), or
--- the plan's step just done there. Their other pick-ups and hand-ins you can do now come before the next giver's
--- (Horizon.SAME_GIVER)
+-- the quest-giver you stand at -> their name, or nil: the nearest of the one the card had you at (its last pick) and
+-- the plan's step just done there (within Next.PASS_NEAR), and a giver of the window's own pick-ups and hand-ins you
+-- stand beside (Next.AT_GIVER). Their other pick-ups and hand-ins you can do now come before the next giver's
+-- (Horizon.SAME_GIVER). The nearest, not the card's last pick first: Shadowglen's givers stand 45 yd apart, and the
+-- one the card had named was "the giver you're at" for a player who had walked to the other
 local function giverHere(c)
   local px, py, pinst = c.px, c.py, c.pinst
-  local function at(s)
-    if not (s and (s.k == "accept" or s.k == "turnin") and s.npc) then return nil end
+  local g, gd2
+  local function at(s, r)
+    if not (s and (s.k == "accept" or s.k == "turnin") and s.npc) then return end
     local w = wpos(s)
-    if w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 then return s.npc end
-    return nil
+    local d2 = w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2
+    if d2 and d2 <= r ^ 2 and (not gd2 or d2 < gd2) then g, gd2 = s.npc, d2 end
   end
-  local g = at(last and last.pickStep)
-  if g then return g end
+  at(last and last.pickStep, Next.PASS_NEAR)
   local j = c.planned - 1
-  if j >= 1 and c.E.Status(j) == "done" then return at(c.list[j]) end
-  return nil
+  if j >= 1 and c.E.Status(j) == "done" then at(c.list[j], Next.PASS_NEAR) end
+  for _, st in ipairs(c.stops or {}) do if st.plan then at(st.st, Next.AT_GIVER) end end
+  -- (and the plan's steps to do before the window's start, when it started past them: Next.VisitNear, Next.LocalBlock)
+  for j2 = c.planned, math.min((c.from or c.planned) - 1, c.planned + Next.SCAN) do
+    if c.E.Status(j2) == "todo" then at(c.list[j2], Next.AT_GIVER) end
+  end
+  return g
 end
 
 -- the extras: prizes the solve may take on the way
@@ -1821,8 +1830,18 @@ local function gatherExtras(c)
   -- window stopped, that you can do now. The window ends at a pick-up that waits for a hand-in: after an early hand-in
   -- at Argo Brinewhistle the card went to Gray Dawnbright beside him and came back for Argo's next quest (Riverglades).
   -- Leaving one costs its stop and carrying it: Horizon.SAME_GIVER then takes it while you're talking to them
+  -- The same for the plan's steps the window started past (Next.VisitNear / Next.LocalBlock: it starts at work near you
+  -- when the plan's next step is far): Zephras Isle, a skyborne druid at 1 at Rorian the Dayseeker with Harmony in
+  -- Balance finished - its hand-in, step 12, came before the window's start at the Cirrusfly Queen (step 20), so it was
+  -- no stop at all, and the card stayed on Halaan Hawk-Eye's hand-in 58 yd off
   c.giver = giverHere(c)
   if c.giver then
+    local function ofGiver(j, s, w)
+      if s.npc == c.giver and not byStep[j] and s.q and E.Status(j) == "todo" and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 and not giverOff(s)
+        and ((s.k == "turnin" and St.QuestReady(s.q)) or (s.k == "accept" and c.roomInLog and (not E.Available or E.Available(j)))) then
+        add(j, { prize = serviceOf(s) + Next.CARRY, opt = true, sameGiver = true })
+      end
+    end
     local yd2 = Next.SAME_PLACE ^ 2
     for j = c.scanEnd + 1, math.min(#list, planned + Next.SCAN) do
       local s = list[j]
@@ -1830,11 +1849,13 @@ local function gatherExtras(c)
       local w = wpos(s)
       if w then
         if w[3] ~= pinst or (w[1] - px) ^ 2 + (w[2] - py) ^ 2 > yd2 then break end -- (the plan leaves this place: its visit ends)
-        if s.npc == c.giver and not byStep[j] and s.q and E.Status(j) == "todo" and (w[1] - px) ^ 2 + (w[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2 and not giverOff(s)
-          and ((s.k == "turnin" and St.QuestReady(s.q)) or (s.k == "accept" and c.roomInLog and (not E.Available or E.Available(j)))) then
-          add(j, { prize = serviceOf(s) + Next.CARRY, opt = true, sameGiver = true })
-        end
+        ofGiver(j, s, w)
       end
+    end
+    for j = planned, math.min((c.from or planned) - 1, planned + Next.SCAN) do
+      local s = list[j]
+      local w = s.npc and wpos(s)
+      if w and w[3] == pinst then ofGiver(j, s, w) end
     end
   end
   -- a later visit the plan makes to where you are now, all of which you can do now: done now, the trip back for it
@@ -2221,6 +2242,42 @@ function Next.ReadyFirst(list, i, c)
   return best
 end
 
+-- Standing at a quest-giver (Next.AT_GIVER) who has the plan's work for you now - a pick-up or hand-in of the window
+-- (st.plan) or of the plan's visit here (st.sameGiver), offered, its needs met, room in the log - all of it is done
+-- before the card walks you anywhere else. -> the stop ids of that giver's work, or nil (no such giver); and true when
+-- the solve's first stop is already theirs. Nothing else kept a farther stop from coming first: an early hand-in's
+-- prize, the card's commitment to the stop it showed, its margin for a stop in the same place. Shadowglen (night elf
+-- priest, level 2): The Balance of Nature handed in at Conservator Ilthalaine, the card held Tarindrella's hand-in 45 yd
+-- off ("on the way"), then sent the player back for Ilthalaine's Hallowed Sigil and The Balance of Nature part 2 -
+-- offered all along where they stood.
+function Next.AtGiver(c, first)
+  local St, E, byStep, px, py, pinst = ns.State, c.E, c.byStep, c.px, c.py, c.pinst
+  local A2 = Next.AT_GIVER ^ 2
+  local cands, g, gd2 = {}, nil, nil
+  for _, st in ipairs(c.stops) do
+    local s, w = st.st, st.w
+    if s and s.npc and (s.k == "accept" or s.k == "turnin") and (st.plan or st.sameGiver) and not st.behind
+      and w and w[3] == pinst and s.q then
+      local d2 = (w[1] - px) ^ 2 + (w[2] - py) ^ 2
+      local ok = d2 <= A2 and (c.load or 0) + (st.load or 0) <= (c.cap or 25) and E.Status(st.step) == "todo" and not giverOff(s)
+        and (s.k ~= "turnin" or St.QuestReady(s.q)) and (s.k ~= "accept" or not St.OnQuest(s.q))
+      -- (its needs met now: no stop it waits for is still among the stops)
+      if ok then for _, id in ipairs(st.needs or {}) do if byStep[id] then ok = false; break end end end
+      if ok then
+        cands[#cands + 1] = st
+        if not gd2 or d2 < gd2 then g, gd2 = s.npc, d2 end
+      end
+    end
+  end
+  if not g then return nil end
+  -- (the solve's first stop already at that giver: their work comes first as it is)
+  local fw = first and first.w
+  local already = first and first.giver == g and fw and fw[3] == pinst and (fw[1] - px) ^ 2 + (fw[2] - py) ^ 2 <= A2 or false
+  local ids = {}
+  for _, st in ipairs(cands) do if st.st.npc == g then ids[#ids + 1] = st.id end end
+  return ids, already
+end
+
 local function choosePick(c)
   -- (a trip the card took on while this solve ran - it runs over frames, Next.PickAsync - holds it too)
   if not c.C and Next.commit and Next.commit.trip then c.C = Next.commit end
@@ -2291,6 +2348,31 @@ local function choosePick(c)
       end
     end
   end
+  -- the quest-giver you stand at has the plan's work for you now (Next.AtGiver): it comes first, before the work the card
+  -- held elsewhere, a margin, a town pick-up or a hand-in further off - the best order that starts with one of theirs
+  local atGiver = false
+  if Next.rules.atGiver then
+    local ids, already = Next.AtGiver(c, res.first)
+    if already then atGiver = true
+    elseif ids and #ids > 0 then
+      local was, bestK = P.first, nil
+      for _, id in ipairs(ids) do
+        P.first = id
+        local k = ns.Horizon.Solve(P)
+        if k.first and k.score > -math.huge and (not bestK or k.score > bestK.score) then bestK = k end
+      end
+      P.first = was
+      local kp, kst = nil, nil
+      local vendor0 = Next.vendor
+      if bestK then Next.vendor = nil; kp, kst = firstStep(bestK) end
+      if not kp then Next.vendor = vendor0 end
+      if kp then
+        bestK.first = kst
+        if ns.Why and pick ~= kp then ns.Why("next", "step " .. kp .. " (" .. tostring(list[kp].name) .. ") first: you're at " .. tostring(list[kp].npc) .. ", who has it for you now" .. (pick and (" - not step " .. pick .. " (" .. tostring(list[pick] and list[pick].name) .. ") first") or "")) end
+        res, pick, pst, inUnit, atGiver = bestK, kp, kst, false, true
+      end
+    end
+  end
   -- the plan's next step is a trip: it stays on the card unless the pick is a prize close by (worth doing before you go)
   -- (only within Next.HOLD_NEAR of you; the prize already on the card gets 1.5x that, so it doesn't flip at the edge)
   local holdR = (last and last.pick and last.pick == pick) and Next.HOLD_NEAR * 1.5 or Next.HOLD_NEAR
@@ -2339,7 +2421,7 @@ local function choosePick(c)
   -- (a hand-in the rule put on the card holds it by the hysteresis below only while the rule still would: at hand, a stop
   -- you said Yes to or an interrupt goes first)
   if last and last.ready and (atStop or closePrize or yesNear()) then last = nil end
-  if Next.rules.readyFirst and not inUnit and not onWork and not atStop and not closePrize then
+  if Next.rules.readyFirst and not inUnit and not onWork and not atStop and not closePrize and not atGiver then
     local was0 = pick or planned
     local j = Next.ReadyFirst(list, was0, c)
     if j and not yesNear() then
@@ -2360,7 +2442,7 @@ local function choosePick(c)
       end
     end
   end
-  if (c.holdPlanned or c.count == 0) and not closePrize and not c.pf and not inUnit then
+  if (c.holdPlanned or c.count == 0) and not closePrize and not c.pf and not inUnit and not atGiver then
     local opts = 0
     for _, st in ipairs(c.stops) do if st.opt then opts = opts + 1 end end
     if opts > 0 and ns.Why then ns.Why("next", "kept the plan's step " .. planned .. ": " .. opts .. " stop(s) close by weighed, none worth doing before it") end
@@ -2370,7 +2452,8 @@ local function choosePick(c)
   -- (except an interrupt: an extra at its NPC, within Next.PASS_NEAR - said at once. A quest behind you is a choice,
   -- not an interrupt: it keeps the margin)
   local fw = res.first and res.first.w
-  local passing = res.first and res.first.opt and not res.first.behind and fw and fw[3] == pinst and (fw[1] - px) ^ 2 + (fw[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2
+  -- (and the work of the giver you stand at, Next.AtGiver: the same kind of interrupt, for the plan's own steps)
+  local passing = atGiver or (res.first and res.first.opt and not res.first.behind and fw and fw[3] == pinst and (fw[1] - px) ^ 2 + (fw[2] - py) ^ 2 <= Next.PASS_NEAR ^ 2)
   local keep = not inUnit and not passing and last and last.pick and byStep[last.pick] and last.pick ~= pick and list[last.pick]
   -- (the card's stop and the new pick in the same place, Next.SAME_PLACE: the card stays on its stop until it is done)
   local samePlace = false
@@ -2413,7 +2496,7 @@ local function choosePick(c)
     return true
   end
   -- (not off the work you're at; heading out to it, a pick-up of this town still comes first)
-  local pf = not (inUnit and C and C.engaged) and pickupFirst(pick)
+  local pf = not (inUnit and C and C.engaged) and not atGiver and pickupFirst(pick)
   -- what the pick saves over doing the plan's step first: the window solved with that step first, against this one
   -- (the card shows it: "saves ~3 min"). Once per pick: the same pick against the same plan step keeps its figure
   local function savings()

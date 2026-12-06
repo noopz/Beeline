@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.18.2 - 2026-12-06
+- Card: when you're standing at a quest giver who has plan work you can do right now, the card has you do it before walking anywhere else. It no longer sends you to the next NPC and then back again. Seen in Shadowglen: after handing The Balance of Nature in to Conservator Ilthalaine, the card sent you to Tarindrella and then back to Ilthalaine for Hallowed Sigil and the next quest. The same thing happened in Coldridge Valley, Northshire and Camp Narache.
+- Card: a ready hand-in at the giver beside you is no longer skipped when the plan's next step is across the zone. Seen on Zephras Isle with Rorian the Dayseeker.
+- Card: "the quest-giver you're at" now means the giver nearest you.
+
 ## 3.18.1 - 2026-12-06
 - Plans: Un'Goro Crater and Silithus are now ordered by the whole visit's walk, including the walk in from the crossing and the walk out to the flight master. Horde plans cross Un'Goro 12 times down to 9 and walk about 900 yards less there. The other Un'Goro and Silithus plans walk a little less. Mount Hyjal and every other zone are unchanged. No plan got slower.
 - Plans: a Silithus visit you leave by hearthstone no longer walks you back toward the flight master first.
