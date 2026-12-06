@@ -312,12 +312,14 @@ function State.Snapshot(reason)
   local mapID, x, y = State.Position()
   local skills = State.Skills()
   local gear = {}
-  for slot = 1, 19 do local link = GetInventoryItemLink("player", slot); if link then gear[slot] = tonumber(link:match("item:(%d+)")) end end
+  -- (gear: the item IDs, for the planner; gearLinks: the full links - enchant and random suffix - Gear.lua)
+  local gearLinks = {}
+  for slot = 1, 19 do local link = GetInventoryItemLink("player", slot); if link then gear[slot] = tonumber(link:match("item:(%d+)")); gearLinks[slot] = link end end
   local taxi = {}
   for name in pairs(State.knownTaxi) do taxi[#taxi + 1] = name end
   table.sort(taxi)
   local function filled(t) return type(t) == "table" and next(t) ~= nil end
-  if not filled(gear) and filled(prev.gear) then gear = prev.gear; kept.gear = true end
+  if not filled(gear) and filled(prev.gear) then gear = prev.gear; gearLinks = prev.gearLinks or gearLinks; kept.gear = true end
   if not filled(skills) and filled(prev.skills) then skills = prev.skills; kept.skills = true end
   -- money and position only when the read is clearly torn down (an empty purse alone can be real)
   local money, pos = GetMoney(), mapID and { map = mapID, x = x, y = y } or nil
@@ -342,7 +344,7 @@ function State.Snapshot(reason)
     xpMax = (UnitXPMax("player") or 0) > 0 and UnitXPMax("player") or (ns.char.snapshot and ns.char.snapshot.xpMax) or 0,
     money = money, bind = GetBindLocation and GetBindLocation() or nil,
     pos = pos,
-    completed = ids, log = log, taxi = taxi, skills = skills, gear = gear,
+    completed = ids, log = log, taxi = taxi, skills = skills, gear = gear, gearLinks = gearLinks,
     routeId = BeelineData and BeelineData.id, routeStep = ns.Engine and ns.Engine.current or nil,
     hearthCd = ns.HearthCooldown(),
   }

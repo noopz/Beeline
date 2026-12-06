@@ -17,7 +17,9 @@ Report.FORMAT = 1
 -- 13: the saved moments not sent yet, each a whole report of its own, with a count of those left out for size;
 -- 14: quest items - QuestItems.lua: the starting items in your bags, the items the shown step, the next few and the
 -- shown quest's chain ask for, as bags / bank (remembered: when it was seen) / worn, and the chain's quests done or in your log)
-local T = { meta = 1, log = 2, completed = 3, taxi = 4, ticks = 5, why = 6, errors = 11, card = 8, settings = 9, where = 10, moment = 12, moments = 13, items = 14 }
+-- 15: what you wear (Gear.lua) - each slot's item ID, enchant and random suffix; a Full report the whole item string of its
+-- link as well (gems and all)
+local T = { meta = 1, log = 2, completed = 3, taxi = 4, ticks = 5, why = 6, errors = 11, card = 8, settings = 9, where = 10, moment = 12, moments = 13, items = 14, gear = 15 }
 -- why a step before the card's was passed over
 local REASON = { done = 1, todo = 2, blocked = 3, wait = 4, notready = 5, later = 6, skip = 7, tick = 8, nope = 9,
   outlevel = 10, gray = 11, crumb = 12, behind = 13, unavail = 14 }
@@ -152,6 +154,13 @@ function Report.Gather(full)
   d.where = { map = best or 0, taxi = ns.Is(UnitOnTaxi, "player"), indoors = ns.Is(IsIndoors), dead = ns.Is(UnitIsDeadOrGhost, "player"),
     instance = ns.Is(IsInInstance) or (ns.Dungeon and ns.Dungeon.Here() ~= nil) or false, mounted = ns.Is(IsMounted), coords = sn.pos ~= nil }
   d.settings = { pathLine = ns.db.pathLine ~= false, pins = ns.db.pins ~= false, hideDone = ns.db.hideDone ~= false, markTarget = ns.db.markTarget ~= false }
+  -- what you wear: the snapshot's links (State.lua, gearLinks)
+  d.gear = {}
+  for slot, link in pairs(sn.gearLinks or {}) do
+    local id, ench, suffix = ns.Gear.Parts(link)
+    if id then d.gear[#d.gear + 1] = { slot = slot, id = id, enchant = ench or 0, suffix = suffix or 0, str = full and ns.Gear.ItemString(link) or nil } end
+  end
+  table.sort(d.gear, function(a, b) return a.slot < b.slot end)
   return d
 end
 
@@ -217,6 +226,12 @@ function Report.Pack(d)
   if d.moment then
     b = buf(); str(b, d.moment.tag, 20); str(b, d.moment.why, 120); byte(b, d.moment.auto and 1 or 0)
     section(out, T.moment, b)
+  end
+  if d.gear and #d.gear > 0 then
+    b = buf(); varint(b, #d.gear)
+    -- (a suffix can be negative in an item string: kept as its size and a sign bit)
+    for _, g in ipairs(d.gear) do varint(b, g.slot); varint(b, g.id); varint(b, g.enchant); varint(b, math.abs(g.suffix) * 2 + (g.suffix < 0 and 1 or 0)); str(b, g.str or "", 200) end
+    section(out, T.gear, b)
   end
   if d.items then
     -- (no names: tools/report.js names items and quests from the quest data)
@@ -294,6 +309,14 @@ function unpackBytes(bytes)
         local times, len = rv(), rv(); local sub = {}; for i = 1, len do sub[i] = rb() end
         d.moments[k] = unpackBytes(sub); if d.moments[k].moment then d.moments[k].moment.n = times end
       end
+    elseif tag == T.gear then
+      d.gear = {}
+      for k = 1, rv() do
+        local g = { slot = rv(), id = rv(), enchant = rv() }
+        local sx = rv(); g.suffix = (sx % 2 == 1) and -math.floor(sx / 2) or math.floor(sx / 2)
+        local s0 = rs(); g.str = s0 ~= "" and s0 or nil
+        d.gear[k] = g
+      end
     elseif tag == T.items then
       local it = { bankT = rv(), starts = {}, need = {}, chain = {} }
       for k = 1, rv() do it.starts[k] = { item = rv(), q = rv() } end
@@ -354,8 +377,20 @@ function Report.Text(full)
   return text, #list, list
 end
 
+-- the same box for other text to copy (/bee gear): its own title and line of help, no Full button
+function Report.ShowText(title, help, text)
+  if not f then build() end
+  f.title:SetText(title); f.help:SetText(help); f.full:Hide()
+  f.text, f.isFull, f.copied = text, false, nil
+  f.edit:SetText(text); f:Show(); f.edit:SetFocus(); f.edit:HighlightText()
+  f.size:SetText(string.format("%d characters", #text))
+  return text
+end
+
 function Report.Show(full)
   if not f then build() end
+  f.title:SetText("Bug report"); f.full:Show()
+  f.help:SetText("Press Ctrl+C to copy, then paste it with a screenshot. No character name, realm or account is in it.")
   local text, n, list = Report.Text(full)
   f.text, f.isFull, f.copied = text, full and true or false, list
   f.full.label:SetText(full and "Short" or "Full")

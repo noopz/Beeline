@@ -70,6 +70,7 @@ Next.lua
 Spots.lua
 Timings.lua
 ClearLog.lua
+Gear.lua
 UI\Style.lua
 UI\Skins\Beeline.lua
 UI\Skins\Blizzard.lua

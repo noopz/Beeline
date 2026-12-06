@@ -557,6 +557,7 @@ SlashCmdList.BEELINE = function(msg)
   elseif msg == "news" then ns.Fire("FR_NEWS")
   elseif msg == "report" then ns.Fire("FR_REPORT", false)
   elseif msg == "report full" then ns.Fire("FR_REPORT", true)
+  elseif msg == "gear" then if ns.Gear then ns.Gear.Show() end
   -- (the dev tools addon, Beeline_Dev, never in a release: times the hot paths where you stand)
   elseif msg == "report perf" then if ns.DevReportPerf then ns.DevReportPerf() else ns.Print("/bee report perf needs the Beeline dev tools (not part of a release)") end
   elseif msg == "logcheck" or msg == "cleanup" then ns.Fire("FR_TOGGLE_LOGCHECK")
@@ -585,7 +586,7 @@ SlashCmdList.BEELINE = function(msg)
   elseif msg == "snapshot" then ns.State.Snapshot("manual"); ns.Print("snapshot saved - written to disk on /reload or logout.")
   elseif msg == "options" or msg == "config" then ns.Fire("FR_OPEN_OPTIONS")
   else
-    ns.Print("/bee - card - /bee list - your route - /bee home - home base (pick a zone) - /bee dungeons - /bee class - /bee attune - /bee items - side trips - /bee logcheck - what to abandon - /bee rejoin - pick the built-in plan up at your level - /bee report - copy a bug report - /bee news - what changed - /bee log - recent errors - /bee nav - where the game says you, the step and the minimap are - /bee skip - /bee back - /bee undo - /bee lock - /bee arrow - /bee demo - /bee skin - /bee options")
+    ns.Print("/bee - card - /bee list - your route - /bee home - home base (pick a zone) - /bee dungeons - /bee class - /bee attune - /bee items - side trips - /bee logcheck - what to abandon - /bee rejoin - pick the built-in plan up at your level - /bee report - copy a bug report - /bee gear - copy what you wear - /bee news - what changed - /bee log - recent errors - /bee nav - where the game says you, the step and the minimap are - /bee skip - /bee back - /bee undo - /bee lock - /bee arrow - /bee demo - /bee skin - /bee options")
   end
 end
 -- /fr (ForeverRoute's old command) still works, with a one-time note, unless another addon has it: then it's theirs.

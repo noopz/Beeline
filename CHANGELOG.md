@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.15.0 - 2026-12-05
+- New: /bee gear lists everything you're wearing as text you can copy: each slot with the item link (enchant and random suffix included), item level, the game's own tooltip lines and stats, and your totals at the end. Paste it to a friend, a guide or a BiS checker. It reads in your game's language.
+- /bee report now carries your worn gear (item, enchant and suffix per slot), so a report shows what you had on. Saved moments leave it out.
+
 ## 3.14.5 - 2026-12-05
 - Card: a flight or trip on the card no longer locks it before you've set off. Until you've moved off, a quest close by on foot that's worth doing before you leave comes first, and the card says why. Once you're on your way, the trip holds as before. Seen in Hillsbrad: the card sent a hunter to fly to Stranglethorn while Hillsbrad's Hoard was 200 yards away and wouldn't come up again.
 

@@ -90,6 +90,7 @@ function Moments.Capture(tag, why, auto)
   local ok, text = pcall(function()
     local d = ns.Report.Gather(true)
     d.why = Moments.WhyWindow()
+    d.gear = nil -- (what you wear: in the report itself, not in each moment kept)
     d.moment = { tag = tag, why = tostring(why or ""), auto = auto and true or false }
     return ns.Report.Pack(d)
   end)
