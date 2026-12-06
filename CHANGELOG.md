@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.17.1 - 2026-12-06
+- Plans: Hillsbrad Foothills now follows the shortest walk too. Horde plans cross the zone 16 times down to 13 and come back one time fewer. Alliance plans cross it 5 times down to 4 and walk about 400 yards less there, counting the walk to the Southshore flight master. Horde reaches 60 about 13 minutes sooner.
+- Plans: a re-sorted zone no longer has you fly in and straight out again before doing anything there.
+- Data: QuestieDB is unchanged.
+
 ## 3.17.0 - 2026-12-05
 - New at level 60: the card stops talking about leveling. In its place is a level-60 hub with what's worth doing:
   - Finish what's left: the quests still in your log, by zone. Hidden when your log is empty.
