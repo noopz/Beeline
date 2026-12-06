@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.17.0 - 2026-12-05
+- New at level 60: the card stops talking about leveling. In its place is a level-60 hub with what's worth doing:
+  - Finish what's left: the quests still in your log, by zone. Hidden when your log is empty.
+  - Dungeons: the ones worth a run at 60 for keys, attunements, class quests or farming. Each shows how much is done, one reason to go and Route me. The full list of reasons and quests is behind "?".
+  - Attunements, class quests (such as the warlock Dreadsteed and the paladin Charger) and fun rewards, including lower-level chains you skipped.
+- Gear: if you use Forever Leveling BiS, BiS-Tooltip or Pawn, a dungeon shows how many of its drops beat what you're wearing. Without one, Beeline names one to install. Beeline works fully without them.
+- Plans: the level-60 class trips (Dreadsteed, Charger) and the reward trips are now in all plans as side trips. They stay off the card below 60.
+- Data: QuestieDB is unchanged.
+
 ## 3.16.0 - 2026-12-05
 - Plans: eight zones now follow the shortest walk instead of the order quests were found in: Western and Eastern Plaguelands, The Hinterlands, Duskwood, Swamp of Sorrows, Darkshore, Desolace and Winterspring. You cross each zone less often. The biggest changes are Alliance Duskwood (14 long walks across the zone down to 9.5), Horde Hinterlands (12 down to 8), Alliance Darkshore (8 down to 5, about 5,400 yards less walking) and Alliance Swamp of Sorrows (5 down to 3).
 - Plans: on average, Alliance reaches 60 about 25 minutes sooner and Horde about 30 minutes sooner. No plan got slower. No quests were removed and no grinding was added.

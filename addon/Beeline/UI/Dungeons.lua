@@ -40,13 +40,17 @@ local cards = {}
 -- the views: which trips each lists (a special trip by its group, Dungeons.GROUPS; "dungeon" a dungeon route)
 Dungeons.VIEWS = {
   class = { kinds = { class = true }, label = "Class quests", title = "Class quests", icon = "icon-train", order = 10,
-    intro = "Quests for your class: each a side trip that keeps your plan", empty = "No class quests left for you in this plan." },
+    intro = "Quests for your class: each a side trip that keeps your plan", empty = "No class quests left for you in this plan.",
+    intro60 = "Your class quests left, epic mount first." },
   dungeons = { kinds = { dungeon = true, key = true }, label = "Dungeons", title = "Dungeons", icon = "icon-kill", order = 11,
-    intro = "A group's going? Pick its dungeon: its quests, the run, the hand-ins. Your plan waits.", empty = "No dungeons in this plan." },
+    intro = "A group's going? Pick its dungeon: its quests, the run, the hand-ins. Your plan waits.", empty = "No dungeons in this plan.",
+    intro60 = "Dungeon keys and the dungeons worth a run at 60." },
   attune = { kinds = { attune = true }, label = "Attunements", title = "Raids & attunements", icon = "icon-accept", order = 12,
-    intro = "Attunements for raids and dungeons: each a side trip that keeps your plan", empty = "No attunements left for you in this plan." },
+    intro = "Attunements for raids and dungeons: each a side trip that keeps your plan", empty = "No attunements left for you in this plan.",
+    intro60 = "Raid attunements: how far you are with each." },
   reward = { kinds = { reward = true }, label = "Special items", title = "Special items", icon = "icon-loot", order = 13,
-    intro = "Items worth a trip, like the Cozy Sleeping Bag: each a side trip that keeps your plan", empty = "No special items left for you in this plan." },
+    intro = "Items worth a trip, like the Cozy Sleeping Bag: each a side trip that keeps your plan", empty = "No special items left for you in this plan.",
+    intro60 = "Pets, toys and trinkets from quests you skipped." },
 }
 Dungeons.view = "dungeons" -- the side trips view on screen (or shown last)
 -- a trip's kind: its group (class, attune, key, reward) or "dungeon"
@@ -81,6 +85,11 @@ local function card(k)
   c.quests = Style.Text(c, 10, C.dim); c.quests:SetPoint("TOPLEFT", c.lvl, "BOTTOMLEFT", 0, -4); c.quests:SetWidth(W - 160)
   c.go = Style.Button(c, "Route me", 110, 22, function(self) local r = self:GetParent().route; if r then ns.EnterDungeonRoute(r.id); Dungeons.Redraw() end end)
   c.go:SetPoint("RIGHT", c, "RIGHT", -12, -6)
+  -- (level 60: "?" - the trip's long words, the quest list; on hover. Hidden below 60)
+  c.info = Style.Button(c, "?", 22, 22, nil, nil)
+  c.info:SetPoint("RIGHT", c.go, "LEFT", -6, 0)
+  c.info:HookScript("OnEnter", function(self) if self.more then Style.ShowTip(self, self.more) end end)
+  c.info:Hide()
   cards[k] = c
   return c
 end
@@ -95,7 +104,8 @@ local function shownView() local v = ns.Window.view; return Dungeons.VIEWS[v] an
 function Dungeons.Redraw()
   local v = shownView()
   if not (v and panel) then return end
-  ns.Window.SetIntro(Dungeons.VIEWS[v].intro)
+  local V = Dungeons.VIEWS[v]
+  ns.Window.SetIntro((ns.Hub and ns.Hub.AtCap() and V.intro60) or V.intro)
   local h = Dungeons.Draw(v)
   host:SetHeight(math.max(h, 1)); panel.content:SetHeight(math.max(h, 1))
   panel.setScroll(panel.scroll:GetVerticalScroll())
@@ -115,12 +125,114 @@ local function build(p)
 end
 function Dungeons.Host() return host end
 function Dungeons.Cards() return cards end -- (tests)
+-- the name, its pills and the time on one line: a long name gives way ("...")
+local function fitName(c)
+  local pills = 0
+  for _, key in ipairs(PILL_KEYS) do local p = c[key]; if p and p:IsShown() then pills = pills + (p:GetWidth() or 0) + 8 end end
+  c.name:SetWidth(0)
+  local room = W - 28 - (c.time:GetStringWidth() or 0) - 12 - pills
+  c.name:SetWidth(math.max(40, math.min(c.name:GetStringWidth() or 0, room)))
+end
+local function place(f, c, yc, isCur, zc)
+  c.go.label:SetText(isCur and "Following" or "Route me"); c.go:SetEnabled(not isCur)
+  local col = isCur and C.gold or zc
+  c.edge:SetVertexColor(col[1], col[2], col[3], isCur and 0.95 or 0.5)
+  c.quests:ClearAllPoints(); c.quests:SetPoint("TOPLEFT", c.lvl, "BOTTOMLEFT", 0, -4)
+  local h = 10 + 16 + 5 + c.lvl:GetStringHeight() + 4 + c.quests:GetStringHeight() + 12
+  c:SetHeight(math.max(64, h))
+  c:ClearAllPoints(); c:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -yc); c:Show()
+  return yc + c:GetHeight() + 8
+end
+-- text cut to fit fs's width on one line, ending in "..." when cut (measured on fs itself; the window's draw only)
+local function fitLine(fs, text, width)
+  fs:SetText(text)
+  if (fs:GetStringWidth() or 0) <= width then return text end
+  local t = text
+  while #t > 4 do
+    t = t:gsub("%s*%S+%s*$", "")
+    fs:SetText(t .. "...")
+    if (fs:GetStringWidth() or 0) <= width then return t .. "..." end
+  end
+  return t .. "..."
+end
+Dungeons.FitLine = fitLine
+-- Level 60: a view lists the hub's items (Hub.lua) - each one's count, where its next step is and why it is worth
+-- doing; no time anywhere (at 60 you're bored). Dungeons keeps "All dungeons" (the list as below 60).
+local function drawHub(f, view, V)
+  local items = ns.Hub.Build()[view] or {}
+  local yc = 0
+  local onDungeon = BeelineData and BeelineData.dungeon
+  f.back:ClearAllPoints(); f.back:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0); f.back:SetShown(onDungeon and true or false)
+  if onDungeon then yc = yc + 28 end
+  for _, h in pairs(f.heads) do h:Hide() end
+  for k, c in ipairs(cards) do if k > #items then c:Hide() end end
+  f.empty:SetShown(#items == 0)
+  if #items == 0 then f.empty:ClearAllPoints(); f.empty:SetPoint("TOPLEFT", 0, -yc); f.empty:SetText(V.empty); yc = yc + 24 end
+  for k, it in ipairs(items) do
+    local r = it.route
+    local c = card(k)
+    c.route = r
+    local isCur = (BeelineData == r)
+    local g = (r.special and not it.item) and Dungeons.Group(r) or nil
+    if g then pill(c, "special"):Set(g.pill) end
+    local zc = Style.ZoneColor(r.dungeonName or r.title)
+    c.name:SetText(it.name); c.name:SetTextColor(zc[1], zc[2], zc[3])
+    placePill(c, "quick", false, c.name, 8)
+    placePill(c, "special", g ~= nil, c.name, 8)
+    placePill(c, "cur", isCur, g and c.special or c.name, g and 4 or 8)
+    c.time:SetText("")
+    fitName(c)
+    -- one line: how far, and where the next step is ("4 of 8 done - next: Western Plaguelands")
+    local where = ns.Hub.Place(it)
+    local count
+    if it.item then count = "From a quest in " .. (where or "a dungeon")
+    elseif it.finished then count = "Done"
+    elseif r.special then count = string.format("%d of %d done", it.done, it.total)
+    else count = string.format("%d of %d quests left", it.total - it.done, it.total) end
+    if where and not it.finished and not it.item then count = count .. " - next: " .. where end
+    c.lvl:SetWordWrap(false); c.lvl:SetText(count)
+    -- one short line: why (gold); a dungeon's gear for you on its own line (green, Bis.lua: the gear addon you have,
+    -- asked as the view is drawn). The trip's long words and the quest list are behind the "?"
+    local room = W - 160
+    local lines = { Style.Hex(C.gold) .. fitLine(c.quests, it.why or (r.special and "Side trip") or "Quests worth doing at 60", room) .. "|r" }
+    if view == "dungeons" and not r.special and not it.item and ns.Bis then
+      local bis = ns.Bis.Lines(r, ns.Hub.WorthAt60(r))
+      if #bis > 0 then lines[2] = Style.Hex(C.good) .. fitLine(c.quests, table.concat(bis, ", "), room) .. "|r" end
+    end
+    c.quests:SetWordWrap(false); c.quests:SetText(table.concat(lines, "\n"))
+    -- (behind the "?": every reason, then the trip's own words or the dungeon's quests)
+    local more = not it.item and ((r.special and r.why) or (r.quests and ("Quests: " .. r.quests))) or nil
+    if it.whyAll then more = it.whyAll .. (more and ("\n\n" .. more) or "") end
+    c.info.more = more and { it.name, more } or nil
+    c.info:SetShown(more ~= nil)
+    yc = place(f, c, yc, isCur, zc)
+    if it.finished then c.go.label:SetText("Done"); c.go:SetEnabled(false) end
+  end
+  -- (no gear addon: one dim line saying which one to get - never on the card)
+  f.bisHint = f.bisHint or Style.Text(f, 10, C.dim)
+  local hint = view == "dungeons" and ns.Bis and not ns.Bis.HasList()
+  f.bisHint:SetShown(hint and true or false)
+  if hint then
+    f.bisHint:SetText(ns.Bis.INSTALL); f.bisHint:SetWidth(W); f.bisHint:SetWordWrap(true)
+    f.bisHint:ClearAllPoints(); f.bisHint:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -yc); yc = yc + f.bisHint:GetStringHeight() + 8
+  end
+  f.more = f.more or Style.Button(f, "", 200, 22, function() Dungeons.all = not Dungeons.all; Dungeons.Redraw() end)
+  f.more:SetShown(view == "dungeons")
+  if view == "dungeons" then
+    f.more.label:SetText("All dungeons")
+    f.more:ClearAllPoints(); f.more:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -yc); yc = yc + 30
+  end
+  return yc
+end
 -- draws view's list (default: the one shown last) into the frame from its top; returns its height
 function Dungeons.Draw(view)
   local f = host
   if not f then return 0 end
   view = view or Dungeons.view
   local V = Dungeons.VIEWS[view] or Dungeons.VIEWS.dungeons
+  if f.bisHint then f.bisHint:Hide() end
+  if ns.Hub and ns.Hub.AtCap() and not Dungeons.all then return drawHub(f, view, V) end
+  for _, c in ipairs(cards) do c.info:Hide(); c.lvl:SetWordWrap(true); c.quests:SetWordWrap(true) end
   local list, finished, more, prog = Dungeons.List(nil, Dungeons.all, view)
   local yc = 0
   local onDungeon = BeelineData and BeelineData.dungeon
@@ -155,7 +267,9 @@ function Dungeons.Draw(view)
     placePill(c, "cur", isCur, tag or c.name, tag and 4 or 8)
     local pr = prog[r] or { 0, 0, 0 }
     local done, total, inLog = pr[1], pr[2], pr[3]
-    local mins = r.meta and r.meta.hours and math.floor(tonumber(r.meta.hours) * 60 + 0.5)
+    -- (at 60: no time, no XP - "All dungeons" at 60 too)
+    local capped = ns.Hub and ns.Hub.AtCap(myLevel)
+    local mins = not capped and r.meta and r.meta.hours and math.floor(tonumber(r.meta.hours) * 60 + 0.5)
     -- (planned with nothing done: with some done it's quicker, so "up to")
     c.time:SetText(mins and ((done > 0 and "up to " or "~") .. mins .. " min") or "")
     -- the name, its pills and the time on one line: a long name gives way ("...") - "Seal of Ascension (Upper Blackrock
@@ -168,7 +282,7 @@ function Dungeons.Draw(view)
     local need = tonumber(r.needsLevel) or 0
     local lvlText = string.format("Quests around level %s", r.questLevel or "?")
     if need > myLevel then lvlText = lvlText .. " - |cffff8c4dsome need level " .. need .. "|r" end
-    c.lvl:SetText(lvlText .. string.format(" - %d of %d quest%s left", total - done, total, total == 1 and "" or "s") .. (inLog > 0 and string.format(", %d in your log", inLog) or "") .. ((tonumber(r.xp) or 0) > 0 and string.format(" - |cffffd25a%.1fk XP|r", r.xp / 1000) or ""))
+    c.lvl:SetText(lvlText .. string.format(" - %d of %d quest%s left", total - done, total, total == 1 and "" or "s") .. (inLog > 0 and string.format(", %d in your log", inLog) or "") .. ((tonumber(r.xp) or 0) > 0 and not capped and string.format(" - |cffffd25a%.1fk XP|r", r.xp / 1000) or ""))
     if r.special then
       c.lvl:SetText(string.format("Can start at level %s - %d quest%s", r.needsLevel or "?", total, total == 1 and "" or "s") .. (done > 0 and string.format(" (%d done)", done) or "") .. (inLog > 0 and string.format(", %d in your log", inLog) or ""))
       c.quests:SetText((r.why or "") .. "\n|cff8a93a6" .. ((r.meta and r.meta.legs) or "") .. "|r")
@@ -228,6 +342,8 @@ Dungeons.GROUPS = {
 local groupBy = {}; for i, g in ipairs(Dungeons.GROUPS) do g.order = i; groupBy[g.key] = g end
 -- (a plan from before trips had a group: special rewards, as they all were)
 function Dungeons.Group(r) return groupBy[r.group] or groupBy.reward end
+-- (a trip made for 60 only from 60; at 60 no XP reward: Hub.Shown)
+local function shown(r, lvl) return not ns.Hub or ns.Hub.Shown(r, lvl) end
 local candOrder = {}
 function Dungeons.List(level, all, view)
   local kinds = view and Dungeons.VIEWS[view] and Dungeons.VIEWS[view].kinds
@@ -243,7 +359,7 @@ function Dungeons.List(level, all, view)
   end
   local cand = {}
   for _, r in ipairs(ns.DungeonRoutes()) do
-    if not kinds or kinds[Dungeons.Kind(r)] then if r.special then keep(r, spec) else cand[#cand + 1] = r end end
+    if (not kinds or kinds[Dungeons.Kind(r)]) and shown(r, level) then if r.special then keep(r, spec) else cand[#cand + 1] = r end end
   end
   local more = 0
   if all then for _, r in ipairs(cand) do keep(r, dung) end
@@ -283,10 +399,19 @@ function Dungeons.Available()
   local routes = ns.Routes and ns.Routes()
   if availMemo and availFor == routes and availProg == progCache then return availMemo end
   local out = { dungeons = false, class = false, attune = false, reward = false }
+  local lvl = (UnitLevel and UnitLevel("player")) or 1
+  -- (at 60: the hub's sections, Hub.lua)
+  if ns.Hub and ns.Hub.AtCap(lvl) then
+    for k in pairs(out) do out[k] = ns.Hub.Has(k) end
+    out.dungeons = true -- ("All dungeons" is there whatever the hub lists)
+    availMemo, availFor, availProg = nil, nil, nil
+    return out
+  end
   for _, r in ipairs(ns.DungeonRoutes()) do
     local kd = Dungeons.Kind(r)
+    if not shown(r, lvl) then kd = nil end
     local v = (kd == "dungeon" or kd == "key") and "dungeons" or kd
-    if not out[v] then
+    if v and not out[v] then
       -- (a dungeon is listed even with its quests done - "All dungeons"; a trip only while it has something left)
       if kd == "dungeon" then out[v] = true
       else
@@ -317,6 +442,8 @@ local byDist = {}
 function Dungeons.Counts()
   local routes = ns.Routes and ns.Routes()
   local lvl = (UnitLevel and UnitLevel("player")) or 1
+  -- (at 60: the hub's sections, worked out once per quest change - Hub.lua)
+  if ns.Hub and ns.Hub.AtCap(lvl) then return ns.Hub.Counts() end
   if countMemo and countFor == routes and countLvl == lvl and countGen == turnIns then return countMemo, countTotal end
   local out = { dungeons = 0, class = 0, attune = 0, reward = 0 }
   -- (dungeons: the nearest for your level as the list takes them - Dungeons.List - less the ones you finished; a dungeon
@@ -325,9 +452,9 @@ function Dungeons.Counts()
   local inBand = 0
   for _, r in ipairs(ns.DungeonRoutes()) do
     if r.special then
-      local v = Dungeons.Kind(r)
+      local v = shown(r, lvl) and Dungeons.Kind(r) or nil
       if v == "key" then v = "dungeons" end
-      if out[v] and left(r) then out[v] = out[v] + 1 end
+      if v and out[v] and left(r) then out[v] = out[v] + 1 end
     else
       byDist[#byDist + 1] = r
       local q = tonumber(r.questLevel) or 0

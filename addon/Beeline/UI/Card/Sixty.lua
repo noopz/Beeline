@@ -1,7 +1,9 @@
 -- The card at level 60 (ClearLog.lua): "What now?" and the log's overview while you clear it. No time anywhere ("at 60
 -- you're bored"): counts and places only. Kept short: a headline, one line under it, rows to click.
---   What now?  - three rows: Clear my quest log ("14 quests in 4 zones"), Dungeons & attunements (the side trips
---                window), I'm done (the card tucked away). After clearing: "Log cleared - what now?".
+--   What now?  - the endgame hub (Hub.lua): Finish what's left ("14 quests in 4 zones"), then a row per section that has
+--                something - Dungeons, Attunements, Class quests, Special rewards (each opens its side trips view: the items, a
+--                count, where, why; pick one for its route) - and I'm done (the card tucked away). The rows: the
+--                hub's sections at 2-5, I'm done always the last. After clearing: "All done - what now?".
 --   Clear my log (ClearLog.reviewing: right after you start it, and from the footer's Log button) - the zones to do and
 --                how many quests each, then "Drop these?": a row per quest not worth it, its reason, Keep and Drop;
 --                Go (on to the route) and Undo (the last Keep or Drop).
@@ -98,8 +100,11 @@ local function fillOption(k, name, sub, run, tip, enabled)
   local r = option(k)
   r.name:SetText(name); r.sub:SetText(sub or ""); r.run, r.tip, r.enabled = run, tip, enabled ~= false
   r.name:SetTextColor(unpack(r.enabled and C.text or C.dim))
-  local c = (k == 1 and r.enabled) and C.good or C.dim
-  r.edge:SetVertexColor(c[1], c[2], c[3], k == 1 and 0.9 or 0.3)
+  -- (the first row shown in green: Finish what's left, or the hub's first section with an empty log)
+  local first = true
+  for j = 1, k - 1 do local o = f.cur.sixOpts and f.cur.sixOpts[j]; if o and o.sixWant then first = false end end
+  local c = (first and r.enabled) and C.good or C.dim
+  r.edge:SetVertexColor(c[1], c[2], c[3], first and 0.9 or 0.3)
   Style.SetRowBg(r.bgParts, 0.04)
   want(r, true)
 end
@@ -110,9 +115,17 @@ function Card.FillWhatNow(title, detail, cleared)
   title:SetText(Style.Hex(C.gold) .. (cleared and "All done - what now?" or "Level 60 - what now?") .. "|r")
   detail:SetText(cleared and "Nothing worth doing is left in your log." or "You made it! Pick one:")
   f.cur.six = "whatnow"
-  fillOption(1, "Finish what's left", CL.Preview(), CL.Start, { "Finish what's left", "Takes you through the quests still in your log, nearest first. If some look not worth doing, it lists them first so you can drop them - or keep them." }, b.count > 0)
-  fillOption(2, "Dungeons & attunements", "Side trips and their quests", CL.Trips, { "Dungeons & attunements", "Opens the side trips window." })
-  fillOption(3, "I'm done", "Tuck the card away", CL.Done, { "I'm done", "Collapses the card. Its expand button brings it back." })
+  -- (an empty log: no row - a section with nothing in it has none)
+  if b.count > 0 then
+    fillOption(1, "Finish what's left", CL.Preview(), CL.Start, { "Finish what's left", "Takes you through the quests still in your log, nearest first. If some look not worth doing, it lists them first so you can drop them - or keep them." })
+  else want(option(1), false) end
+  -- (the hub's sections: a row each that has something, its line the counts and places - Hub.Line)
+  local H = ns.Hub
+  for k, row in ipairs(H.ROWS) do
+    if H.Has(row.key) then fillOption(k + 1, row.name, H.Line(row.key), function() H.Open(row.key) end, { row.name, row.tip })
+    else want(option(k + 1), false) end
+  end
+  fillOption(#H.ROWS + 2, "I'm done", "Tuck the card away", CL.Done, { "I'm done", "Collapses the card. Its expand button brings it back." })
 end
 -- the first step of finishing what's left: the quests that look not worth doing, each with Keep and Drop
 function Card.FillReview(title, detail)
@@ -159,10 +172,12 @@ function Card.LayoutSixty(cur, x0, y)
   local col = ns.db.collapsed
   each(cur, function(x) x:SetShown(x.sixWant == true and not col) end)
   if not cur.six or col then return y end
-  for k, r in ipairs(cur.sixOpts or {}) do
+  local firstOpt = true
+  for _, r in ipairs(cur.sixOpts or {}) do
     if r:IsShown() then
-      r:ClearAllPoints(); r:SetPoint("TOPLEFT", cur, "TOPLEFT", x0 - 6, -(y + (k == 1 and 10 or 5))); r:SetPoint("RIGHT", cur, "RIGHT", 0, 0)
-      y = y + (k == 1 and 10 or 5) + 36
+      local gap = firstOpt and 10 or 5; firstOpt = false
+      r:ClearAllPoints(); r:SetPoint("TOPLEFT", cur, "TOPLEFT", x0 - 6, -(y + gap)); r:SetPoint("RIGHT", cur, "RIGHT", 0, 0)
+      y = y + gap + 36
     end
   end
   local lines = cur.sixLines or {}

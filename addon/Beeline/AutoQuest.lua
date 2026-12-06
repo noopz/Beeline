@@ -19,7 +19,8 @@ local function build()
   local routes = {}
   -- (not the dungeon routes: unpacking them here would keep them unpacked and slow every later look over your routes'
   -- steps - the one you picked is BeelineData, below)
-  for _, r in ipairs(ns.Routes and ns.Routes() or {}) do if not (r.dungeon and not r.special) then routes[#routes + 1] = r end end
+  -- (nor the level-60 hub's trips, sixty: picked, the trip is BeelineData)
+  for _, r in ipairs(ns.Routes and ns.Routes() or {}) do if not (r.dungeon and not r.special) and not r.sixty then routes[#routes + 1] = r end end
   if BeelineData then routes[#routes + 1] = BeelineData end -- (the plan you are on)
   if wantFor ~= routes[1] or not wantCache then
     wantCache, escortCache, wantFor = {}, {}, routes[1]

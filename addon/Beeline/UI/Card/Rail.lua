@@ -221,7 +221,14 @@ function Rail.Update()
 end
 
 -- the card's top line: the route you are on - "Leveling - Azshara" in gold (a zone you picked: "Home base - Westfall"),
--- on a side trip the trip's name in its kind's colour
+-- on a side trip the trip's name in its kind's colour. At 60 there is no leveling: it names what you're doing - "Finish
+-- what's left" (clearing your log), a zone you picked by its name, "Level 60" on the What now? card.
+-- at the level cap and not on a side trip: the plan (What now? or finishing your log) or a zone you picked
+function Rail.AtSixty()
+  local d = BeelineData
+  local E = ns.Engine
+  return d ~= nil and not d.dungeon and E ~= nil and E.MAX_LEVEL ~= nil and ((UnitLevel and UnitLevel("player")) or 1) >= E.MAX_LEVEL
+end
 Rail.KIND_COLOR = { dungeon = "mob", key = "mob", class = "good", attune = "gold", reward = "lilac" } -- (Style.C tokens)
 function Rail.HeaderText(zone)
   local d = BeelineData
@@ -231,6 +238,10 @@ function Rail.HeaderText(zone)
     local kind = D and D.Kind(d) or "dungeon"
     local name = D and D.DisplayName(d) or d.dungeonName or d.title or "Side trip"
     return Style.Hex(C[Rail.KIND_COLOR[kind] or "gold"] or C.gold) .. name .. "|r"
+  end
+  if Rail.AtSixty() then
+    local what = (ns.Engine.Finishing and ns.Engine.Finishing()) and "Finish what's left" or (d.zoneRoute and zone and Style.ShortZone(zone)) or "Level 60"
+    return Style.Hex(C.gold) .. what .. "|r"
   end
   local what = d.zoneRoute and "Home base" or "Leveling"
   return Style.Hex(C.gold) .. what .. (zone and (" - " .. Style.ShortZone(zone)) or "") .. "|r"

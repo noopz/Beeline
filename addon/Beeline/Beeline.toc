@@ -6,7 +6,7 @@
 ## Version: dev
 ## SavedVariables: BeelineDB
 ## SavedVariablesPerCharacter: BeelineChar
-## OptionalDeps: Questie, ForeverRoute, ShortestPathForever
+## OptionalDeps: Questie, ForeverRoute, ShortestPathForever, ForeverLevelingBiS, Bistooltip, Pawn
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
@@ -70,6 +70,9 @@ Next.lua
 Spots.lua
 Timings.lua
 ClearLog.lua
+SixtyData.lua
+Hub.lua
+Bis.lua
 Gear.lua
 UI\Style.lua
 UI\Skins\Beeline.lua

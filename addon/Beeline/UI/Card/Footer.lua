@@ -383,7 +383,10 @@ function Card.SpecialOffer()
   local m = ns.State.Position()
   -- a stop near you first (worth the detour now), then the rest in plan order (class quests before the bag)
   local list, near, nextOf = {}, {}, {} -- (nextOf: each route's next stop, walked once)
-  for _, r in ipairs(ns.DungeonRoutes and ns.DungeonRoutes() or {}) do if r.special then local nx = Card.SpecialNext(r); nextOf[r] = nx or false; if nx and m and nx.m == m and not ns.Engine.GroupTrip(r) then near[#near + 1] = r else list[#list + 1] = r end end end
+  -- (a trip made for the level-60 hub only from 60, and at 60 no XP reward: Hub.Shown. At 60 the hub lists the trips,
+  -- so the row only offers a detour whose next stop is on this map)
+  local capped = ns.Hub and ns.Hub.AtCap()
+  for _, r in ipairs(ns.DungeonRoutes and ns.DungeonRoutes() or {}) do if r.special and (not ns.Hub or ns.Hub.Shown(r)) then local nx = Card.SpecialNext(r); nextOf[r] = nx or false; if nx and m and nx.m == m and not ns.Engine.GroupTrip(r) then near[#near + 1] = r else list[#list + 1] = r end end end
   for _, r in ipairs(list) do near[#near + 1] = r end
   for _, r in ipairs(near) do
     if r.special and (UnitLevel("player") or 1) >= (tonumber(r.needsLevel) or 1) then
@@ -400,7 +403,7 @@ function Card.SpecialOffer()
           local d = (px and wx and pinst == winst) and math.sqrt((px - wx) ^ 2 + (py - wy) ^ 2) or nil
           return { route = r, near = true, text = name .. ": next stop here" .. (d and (", " .. ns.Style.Distance(d)) or "") .. " - worth a detour" }
         end
-        if not (ns.char.hideSpecial and ns.char.hideSpecial[r.id]) then
+        if not capped and not (ns.char.hideSpecial and ns.char.hideSpecial[r.id]) then
           return { route = r, text = name .. "  |cff8a93a6" .. (done > 0 and string.format("%d/%d done", done, total) or (r.tag or "side trip")) .. "|r" }
         end
       end

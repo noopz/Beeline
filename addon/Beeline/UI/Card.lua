@@ -724,7 +724,8 @@ layoutCard = function()
   -- itself isn't listed again)
   local shownI = ns.Engine.Shown()
   local base = ns.Engine.PlanAt and ns.Engine.PlanAt() or shownI
-  local up = Card.NextRows(shownI, base, 8)
+  -- (level 60, the hub on the card - What now?, the log's overview: no plan steps under it; the plan is over)
+  local up = cur.six and {} or Card.NextRows(shownI, base, 8)
   local grouped = {}; for _, j in ipairs(ns.Engine.Group(ns.Engine.Shown() or 0)) do grouped[j] = true end
   local rows = {}
   if cur.dungeon and ns.Engine.Shown() then rows[1] = ns.Engine.Shown() end -- the plan's step, for when you're out again
@@ -782,9 +783,15 @@ function Card.UpdateProgress()
     f.progFill:SetWidth(math.max(0.001, (f.prog:GetWidth() or 0) * (dg.total > 0 and dg.done / dg.total or 0)))
     return
   end
+  local d = BeelineData
+  -- (level 60 on your plan - What now? or finishing your log: the plan's stretch between flights is leveling's count,
+  -- not yours; the footer says what's left)
+  if d and not d.zoneRoute and ns.Rail.AtSixty() then
+    f.count:SetText(""); f.progFill:SetWidth(0.001)
+    return
+  end
   -- progress through this zone (a fresh plan doesn't reset it to nothing; the whole plan is in /bee list)
   local done, total, zone = ns.Engine.LegProgress()
-  local d = BeelineData
   if not (d and d.dungeon) then zone = nil end -- (the header line names it: "Leveling - Azshara"; a trip's names the trip)
   f.count:SetText(total > 0 and string.format("%s%d/%d", zone and (Style.ShortZone(zone) .. "  ") or "", done, total) or "")
   f.progFill:SetWidth(math.max(0.001, (f.prog:GetWidth() or 0) * (total > 0 and done / total or 0)))

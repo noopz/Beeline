@@ -258,7 +258,9 @@ function Engine.MergeSideTrips()
   end
   index()
   for _, r in ipairs(ns.DungeonRoutes()) do
-    if r.special and r.id ~= d.id and (UnitLevel("player") or 1) >= (tonumber(r.needsLevel) or 1) and not Engine.GroupTrip(r) then
+    -- (a trip made for the level-60 hub, sixty, only from 60: Hub.Shown)
+    if r.special and r.id ~= d.id and (UnitLevel("player") or 1) >= (tonumber(r.needsLevel) or 1) and not Engine.GroupTrip(r)
+      and (not ns.Hub or ns.Hub.Shown(r)) then
       local minI = Engine.current or 1
       local rsteps = ns.Steps(r)
       for _, s in ipairs(rsteps) do
