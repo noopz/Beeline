@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.18.1 - 2026-12-06
+- Plans: Un'Goro Crater and Silithus are now ordered by the whole visit's walk, including the walk in from the crossing and the walk out to the flight master. Horde plans cross Un'Goro 12 times down to 9 and walk about 900 yards less there. The other Un'Goro and Silithus plans walk a little less. Mount Hyjal and every other zone are unchanged. No plan got slower.
+- Plans: a Silithus visit you leave by hearthstone no longer walks you back toward the flight master first.
+- Data: QuestieDB is unchanged.
+
 ## 3.18.0 - 2026-12-06
 - Level 60: each dungeon in the hub now names the drops that would be upgrades over what you're wearing, for example "3 upgrades here: …". The full list, with each item's slot and how it was judged, is behind "?".
 - Upgrades are judged by Forever Leveling BiS or Pawn if you have one installed. Otherwise Beeline uses simple stat weights for your class and talents. Only gear your class can use counts: armor type, weapon skills and level.
