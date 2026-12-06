@@ -191,18 +191,22 @@ local function drawHub(f, view, V)
     else count = string.format("%d of %d quests left", it.total - it.done, it.total) end
     if where and not it.finished and not it.item then count = count .. " - next: " .. where end
     c.lvl:SetWordWrap(false); c.lvl:SetText(count)
-    -- one short line: why (gold); a dungeon's gear for you on its own line (green, Bis.lua: the gear addon you have,
-    -- asked as the view is drawn). The trip's long words and the quest list are behind the "?"
+    -- one short line: why (gold); a dungeon's gear for you on its own line (green, Bis.lua: its drops that beat what
+    -- you wear, asked as the view is drawn). The trip's long words, the quest list and every upgrade are behind the "?"
     local room = W - 160
     local lines = { Style.Hex(C.gold) .. fitLine(c.quests, it.why or (r.special and "Side trip") or "Quests worth doing at 60", room) .. "|r" }
+    local gear
     if view == "dungeons" and not r.special and not it.item and ns.Bis then
-      local bis = ns.Bis.Lines(r, ns.Hub.WorthAt60(r))
-      if #bis > 0 then lines[2] = Style.Hex(C.good) .. fitLine(c.quests, table.concat(bis, ", "), room) .. "|r" end
+      local qs = ns.Hub.WorthAt60(r)
+      local bis = ns.Bis.Lines(r, qs)
+      if #bis > 0 then lines[2] = Style.Hex(C.good) .. fitLine(c.quests, table.concat(bis, "; "), room) .. "|r" end
+      gear = ns.Bis.Details(r, qs)
     end
     c.quests:SetWordWrap(false); c.quests:SetText(table.concat(lines, "\n"))
-    -- (behind the "?": every reason, then the trip's own words or the dungeon's quests)
+    -- (behind the "?": every reason, then the trip's own words or the dungeon's quests, then its upgrades for you)
     local more = not it.item and ((r.special and r.why) or (r.quests and ("Quests: " .. r.quests))) or nil
     if it.whyAll then more = it.whyAll .. (more and ("\n\n" .. more) or "") end
+    if gear then more = (more and (more .. "\n\n") or "") .. gear end
     c.info.more = more and { it.name, more } or nil
     c.info:SetShown(more ~= nil)
     yc = place(f, c, yc, isCur, zc)
@@ -502,4 +506,7 @@ local function redrawSoon()
   C_Timer.After(0.2, function() redrawDue = false; Dungeons.Redraw() end)
 end
 ns.On("QUEST_LOG_UPDATE", redrawSoon)
+-- (the hub's gear lines, Bis.lua: what you wear changed, or an item the game hadn't arrived)
+ns.On("PLAYER_EQUIPMENT_CHANGED", function() if ns.Hub and ns.Hub.AtCap() then redrawSoon() end end)
+ns.On("FR_GEAR_INFO", redrawSoon)
 ns.On("FR_ROUTE_CHANGED", function() if shownView() then Dungeons.Redraw() end end) -- (rare: at once)

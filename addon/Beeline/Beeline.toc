@@ -72,6 +72,7 @@ Timings.lua
 ClearLog.lua
 SixtyData.lua
 Hub.lua
+Upgrade.lua
 Bis.lua
 Gear.lua
 UI\Style.lua

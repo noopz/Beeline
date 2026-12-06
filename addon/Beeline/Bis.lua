@@ -1,23 +1,32 @@
--- Best in slot at 60: what other gear addons say about the hub's dungeon drops and quest rewards, when you have one.
--- Beeline ships no gear lists of its own (they are editorial) and never copies theirs: it asks the addon you have, at
--- the moment the hub's Dungeons view is drawn, and works fully without any of them.
+-- Gear at 60: which of the hub's dungeon drops (and dungeon quest rewards) beat what you wear right now - the answer to
+-- "based on what I have, which dungeons should I run". Beeline ships no gear lists of its own (they are editorial) and
+-- never copies another addon's: it asks the addon you have, at the moment the hub's Dungeons view is drawn, and works
+-- fully without any of them.
+-- What drops where: our data (SixtyData.lua, from QuestieDB: the gear whose droppers all stand in that dungeon). The
+-- game's own journal is not used: this client carries the Encounter Journal's functions, but the Forever dungeon
+-- journal addon ships loot tables of its own and reads only encounters from it - no sign the game's loot lists are
+-- filled for Forever's dungeons. Everything about an item is the game's (Upgrade.lua: GetItemInfo, GetItemStats).
+-- Who judges "beats what you wear", the first one there:
 --   Forever Leveling BiS (ForeverLevelingBiS_API, its public API, version 4+): GetGain(link) - how much an item gains
 --     over what you wear, for your spec; gain >= UPGRADE_GAIN is its own upgrade arrow. OnChanged(fn): its settings
 --     changed.
---   BiS-Tooltip (no API: its globals, read with care): Bistooltip_items[itemID] = { { class_name, spec_name, ... } },
---     BistooltipAddon.playerClassName / playerSpecs (your class and specs, its names), Bistooltip_horde_to_ali (a Horde
---     item's Alliance twin, the id its lists use). The level-60 lists: "on your BiS list".
 --   Pawn (PawnGetItemData, PawnIsItemAnUpgrade once PawnIsInitialized): an upgrade by your scales.
--- With none: quest rewards are judged by ClearLog.Upgrade (item level against what you wear in that slot), and the
--- Dungeons view says once, dimly, which addon to get (Bis.INSTALL). Never on the card.
+--   Beeline's simple stat weights per class and talent tree (Upgrade.lua).
+-- Every one of them only for an item your class can use (Upgrade.Usable: armor type, weapon skills, level).
+-- BiS-Tooltip (no API: its globals, read with care): Bistooltip_items[itemID] = { { class_name, spec_name, ... } },
+--   BistooltipAddon.playerClassName / playerSpecs (your class and specs, its names), Bistooltip_horde_to_ali (a Horde
+--   item's Alliance twin, the id its lists use): "on your BiS list", behind the dungeon's "?".
+-- No list addon: the Dungeons view says once, dimly, which addon to get (Bis.INSTALL). Never on the card.
 -- Every read is in pcall and type-checked: a broken or changed global is "not installed". Results are kept per item
--- until your gear changes (PLAYER_EQUIPMENT_CHANGED) or Forever Leveling BiS says its settings did.
+-- and per dungeon until your gear changes (PLAYER_EQUIPMENT_CHANGED), your talents change or Forever Leveling BiS says
+-- its settings did; an item the game hadn't yet is answered when it arrives (FR_GEAR_INFO: the view is drawn again).
 local _, ns = ...
 local Bis = {}
 ns.Bis = Bis
 
 Bis.FLB_MIN_VERSION = 4
 Bis.INSTALL = "Want best-in-slot picks? Get Forever Leveling BiS (CurseForge): the dungeons then show which drops and quest rewards beat what you wear."
+Bis.NAMES_MAX = 3 -- upgrades named on a dungeon's line; all of them behind its "?"
 
 local G = _G
 local function get(name) local ok, v = pcall(rawget, G, name); return ok and v or nil end
@@ -50,19 +59,26 @@ function Bis.Sources()
 end
 -- has a gear addon of the kind the install line is for (a list or Forever Leveling BiS): no line then
 function Bis.HasList() local s = Bis.Sources(); return s.list ~= nil or s.gain == "Forever Leveling BiS" end
+-- how upgrades are judged now, in words for the "?": Forever Leveling BiS, your Pawn scales, or Beeline's weights
+function Bis.Method()
+  local s = Bis.Sources()
+  if s.gain == "Forever Leveling BiS" then return "judged by Forever Leveling BiS" end
+  if s.gain == "Pawn" then return "judged by your Pawn scales" end
+  local role = ns.Upgrade and ns.Upgrade.Role()
+  return "judged by Beeline's simple stat weights for " .. ((role and role.tree) or "your class")
+end
 
--- the cache: per item, until your gear or Forever Leveling BiS's settings change
-local cache = {}
-function Bis.Forget() cache = {} end
+-- the caches: per item (a verdict and its gain) and per dungeon, until your gear or talents or Forever Leveling BiS's
+-- settings change
+local cache, dungeons = {}, {}
+function Bis.Forget() cache, dungeons = {}, {} end
 ns.On("PLAYER_EQUIPMENT_CHANGED", Bis.Forget)
+-- (an item the game hadn't: its dungeons are worked out again)
+ns.On("FR_GEAR_INFO", function() dungeons = {} end)
 local hooked
 local function hook(A)
   if hooked == A or type(A.OnChanged) ~= "function" then return end
   if pcall(A.OnChanged, Bis.Forget) then hooked = A end
-end
-local function link(id)
-  local l = GetItemInfo and select(2, pc(GetItemInfo, id))
-  return type(l) == "string" and l or ("item:" .. id)
 end
 
 -- is item id on your BiS list (BiS-Tooltip: your class and one of your specs)? -> true, false, or nil (no list)
@@ -86,70 +102,105 @@ function Bis.OnList(id)
   return on
 end
 
--- does item id beat what you wear? -> true, false, or nil (not known yet: the game hasn't the item, or the addon is
--- loading it). Forever Leveling BiS first, then Pawn, then ClearLog.Upgrade (item level in that slot)
-function Bis.Beats(id)
+-- does item id beat what you wear? -> true/false and its gain (for the order: the judge's own measure), or nil (not
+-- known yet: the game hasn't the item, or the addon is loading it). Only an item your class can use; then Forever
+-- Leveling BiS, Pawn, Beeline's weights
+function Bis.Judge(id)
   local c = cache[id]
-  if c ~= nil then return c end
-  local v
-  local A = flb()
+  if c then return c[1], c[2] end
+  local U = ns.Upgrade
+  local f = U.Facts(id)
+  if not f then return nil end
+  local v, gain
+  if not U.Usable(f) then v, gain = false, 0 end
+  local A = v == nil and flb()
   if A then
     hook(A)
-    local ok, gain, loading = pcall(A.GetGain, link(id))
+    local ok, g, loading = pcall(A.GetGain, f.link)
     if ok then
       if loading then return nil end
       local need = tonumber(pc(function() return A.UPGRADE_GAIN end)) or 0.05
-      v = type(gain) == "number" and gain >= need or false
+      if type(g) == "number" then v, gain = g >= need, g else v, gain = false, 0 end
     end
   end
   if v == nil and pawn() then
-    local ok, up = pcall(function()
-      local item = G.PawnGetItemData(link(id))
+    local ok, up, g = pcall(function()
+      local item = G.PawnGetItemData(f.link)
       if not item then return nil end
-      return G.PawnIsItemAnUpgrade(item) ~= nil
+      local t = G.PawnIsItemAnUpgrade(item)
+      local best = 0
+      if type(t) == "table" then
+        for _, e in ipairs(t) do local p = type(e) == "table" and tonumber(e.PercentUpgrade) or nil; if p and p > best then best = p end end
+      end
+      return t ~= nil, best
     end)
-    if ok and up ~= nil then v = up end
+    if ok and up ~= nil then v, gain = up, g end
   end
-  if v == nil and ns.ClearLog and ns.ClearLog.Upgrade then
-    local ok, up = pcall(ns.ClearLog.Upgrade, link(id))
-    if ok then v = up end
-  end
-  if v ~= nil then cache[id] = v end
-  return v
+  if v == nil then v, gain = U.Judge(id) end
+  if v == nil then return nil end
+  cache[id] = { v, gain or 0 }
+  return v, gain or 0
 end
+function Bis.Beats(id) return (Bis.Judge(id)) end
 
 local function ids(str) local out = {}; for x in tostring(str or ""):gmatch("%d+") do out[#out + 1] = tonumber(x) end; return out end
--- dungeon r's gear for you (SixtyData.lua: what drops in there, what its quests reward): { onList = n (drops on your BiS
--- list), better = n (drops that beat what you wear, by Forever Leveling BiS or Pawn), rewards = { { item, q } } (quest
--- rewards that beat what you wear), quests = the quests looked at }. Asked when the Dungeons view is drawn.
+-- dungeon r's gear for you (SixtyData.lua: what drops in there, what its quests reward): { up = { { item, name, slot,
+-- gain, onList } } (drops that beat what you wear, best first), onList = n (drops on your BiS list), rewards = { { item,
+-- q } } (quest rewards that beat what you wear), pending = n (items the game hasn't yet) }. Worked out when the
+-- Dungeons view is drawn, kept per dungeon (once nothing is pending).
 function Bis.Dungeon(r, quests)
-  local out = { onList = 0, better = 0, rewards = {} }
-  local src = Bis.Sources()
+  local d = dungeons[r]
+  if d then return d end
+  local out = { up = {}, onList = 0, rewards = {}, pending = 0 }
+  local U = ns.Upgrade
   for _, id in ipairs(ids((ns.SIXTY_DROPS or {})[r.dungeonName or ""])) do
-    if src.list then if Bis.OnList(id) then out.onList = out.onList + 1 end
-    elseif src.gain then if Bis.Beats(id) then out.better = out.better + 1 end end
+    local listed = Bis.OnList(id)
+    if listed then out.onList = out.onList + 1 end
+    local v, gain = Bis.Judge(id)
+    if v == nil then out.pending = out.pending + 1
+    elseif v then
+      local f = U.Facts(id)
+      out.up[#out.up + 1] = { item = id, name = f and f.name or ("item " .. id), slot = U.SlotName(f), gain = gain or 0, onList = listed or nil }
+    end
   end
+  table.sort(out.up, function(a, b) if a.gain ~= b.gain then return a.gain > b.gain end return a.item < b.item end)
   for q in pairs(quests or {}) do
     if not ns.State.IsCompleted(q) then
       for _, id in ipairs(ids((ns.SIXTY_QUEST_ITEMS or {})[q])) do
-        if Bis.Beats(id) then out.rewards[#out.rewards + 1] = { item = id, q = q }; break end
+        local v = Bis.Judge(id)
+        if v == nil then out.pending = out.pending + 1 elseif v then out.rewards[#out.rewards + 1] = { item = id, q = q }; break end
       end
     end
   end
   table.sort(out.rewards, function(a, b) return a.q < b.q end)
+  if out.pending == 0 then dungeons[r] = out end
   return out
 end
--- the lines under a dungeon in the hub's view: "3 drops on your BiS list", "Quest reward beats what you wear: X" (at
--- most two), or nothing
+local function named(u) return u.name .. (u.slot and (" (" .. u.slot .. ")") or "") end
+-- the line under a dungeon in the hub's view (one, short): "3 upgrades here: Robe of the Void (Chest), Band of X
+-- (Finger), ...", else "2 drops on your BiS list"; then a quest reward that beats what you wear: "X beats what you wear
+-- (quest)" (at most two). -> a list of parts (the view joins them on one line)
 function Bis.Lines(r, quests)
   local d = Bis.Dungeon(r, quests)
   local lines = {}
-  if d.onList > 0 then lines[#lines + 1] = d.onList .. (d.onList == 1 and " drop on your BiS list" or " drops on your BiS list")
-  elseif d.better > 0 then lines[#lines + 1] = d.better .. (d.better == 1 and " drop beats what you wear" or " drops beat what you wear") end
+  local n = #d.up
+  if n > 0 then
+    local names = {}
+    for k = 1, math.min(Bis.NAMES_MAX, n) do names[k] = named(d.up[k]) end
+    lines[1] = n .. (n == 1 and " upgrade here: " or " upgrades here: ") .. table.concat(names, ", ") .. (n > Bis.NAMES_MAX and ", ..." or "")
+  elseif d.onList > 0 then lines[1] = d.onList .. (d.onList == 1 and " drop on your BiS list" or " drops on your BiS list") end
   for k = 1, math.min(2, #d.rewards) do
     local rw = d.rewards[k]
     local name = (ns.Hub and ns.Hub.ItemName(rw.item, "an item")) or "an item"
     lines[#lines + 1] = name .. " beats what you wear (" .. ((ns.ClearLog and ns.ClearLog.Title(rw.q)) or ("quest " .. rw.q)) .. ")"
   end
   return lines
+end
+-- behind the dungeon's "?": every upgrade with its slot, and how they were judged; nil when there is none
+function Bis.Details(r, quests)
+  local d = Bis.Dungeon(r, quests)
+  if #d.up == 0 then return nil end
+  local L = { "Upgrades for what you wear now (" .. Bis.Method() .. "):" }
+  for _, u in ipairs(d.up) do L[#L + 1] = "  " .. u.name .. (u.slot and (" - " .. u.slot) or "") .. (u.onList and " (on your BiS list)" or "") end
+  return table.concat(L, "\n")
 end
