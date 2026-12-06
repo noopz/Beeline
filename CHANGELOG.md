@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.16.0 - 2026-12-05
+- Plans: eight zones now follow the shortest walk instead of the order quests were found in: Western and Eastern Plaguelands, The Hinterlands, Duskwood, Swamp of Sorrows, Darkshore, Desolace and Winterspring. You cross each zone less often. The biggest changes are Alliance Duskwood (14 long walks across the zone down to 9.5), Horde Hinterlands (12 down to 8), Alliance Darkshore (8 down to 5, about 5,400 yards less walking) and Alliance Swamp of Sorrows (5 down to 3).
+- Plans: on average, Alliance reaches 60 about 25 minutes sooner and Horde about 30 minutes sooner. No plan got slower. No quests were removed and no grinding was added.
+- Plans: when a quest giver has several quests, the plan still takes them all in one visit after the re-sort.
+- Data: QuestieDB is unchanged.
+
 ## 3.15.0 - 2026-12-05
 - New: /bee gear lists everything you're wearing as text you can copy: each slot with the item link (enchant and random suffix included), item level, the game's own tooltip lines and stats, and your totals at the end. Paste it to a friend, a guide or a BiS checker. It reads in your game's language.
 - /bee report now carries your worn gear (item, enchant and suffix per slot), so a report shows what you had on. Saved moments leave it out.
