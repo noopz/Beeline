@@ -71,10 +71,18 @@ Spots.lua
 Timings.lua
 ClearLog.lua
 SixtyData.lua
+SixtyRuns.lua
+Ext.lua
+Ext\Journal.lua
+Ext\Holdings.lua
+Ext\Legacy.lua
+Ext\Books.lua
+Ext\Prices.lua
 Hub.lua
 Upgrade.lua
 Bis.lua
 Gear.lua
+Endgame.lua
 UI\Style.lua
 UI\Skins\Beeline.lua
 UI\Skins\Blizzard.lua
@@ -93,6 +101,7 @@ UI\Window.lua
 UI\List.lua
 UI\Paths.lua
 UI\Dungeons.lua
+UI\Plan60.lua
 UI\LogCheck.lua
 UI\Offers.lua
 UI\Errands.lua

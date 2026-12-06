@@ -1,5 +1,4 @@
--- Level 60: the endgame hub. At 60 there is no leveling left; the What now? card (UI/Card/Sixty.lua) lists what is:
---   a) Finish what's left (ClearLog.lua)                     - the quests still in your log
+-- Level 60: what there is to do, by kind - the lists the level 60 plan (Endgame.lua) ranks:
 --   b) Dungeons  - dungeon keys (a key's side trip; a key that drops inside), and the dungeons whose quests are worth a
 --                  run at 60: their quests are level DUNGEON_LEVEL or more, or they carry part of an attunement, a key, a
 --                  class quest or a reward worth having
@@ -8,10 +7,9 @@
 --   f) Special rewards - pets, toys and trinkets worth a trip, from quest chains you skipped while leveling (the plan's
 --                  reward trips made for 60, "sixty") and from dungeon quests (SixtyData.lua: SIXTY_REWARDS)
 -- Each item: what it is (its name), a count (quests done of all), where its next step is, and why it is worth it in
--- plain words ("Scholomance key", "part of the Onyxia's Lair attunement", "warlock epic mount"). No time anywhere: at 60
--- you're bored. Picking one starts its trip (ns.EnterDungeonRoute), as the side trips window does.
--- Cost: nothing while you play. The lists are worked out when the card or the window asks (the What now? fill, a side
--- trips view drawn) and kept until a quest is picked up, handed in or dropped, your level or the plan's routes change.
+-- plain words ("Scholomance key", "part of the Onyxia's Lair attunement", "warlock epic mount"). No time anywhere.
+-- Cost: nothing while you play. The lists are worked out when asked (the card's pick, the Level 60 window) and kept
+-- until a quest is picked up, handed in or dropped, your level or the plan's routes change.
 local _, ns = ...
 local Hub = {}
 ns.Hub = Hub
@@ -114,6 +112,18 @@ local function partOf(r, specials)
   end
   return out
 end
+Hub.PartOf = partOf
+-- the side trips a dungeon can be part of: not an XP reward, not a key to a dungeon you've outgrown
+function Hub.Others(specials)
+  local out = {}
+  for _, sp in ipairs(specials) do
+    local k = kind(sp)
+    if (k ~= "reward" or sp.sixty) and not (k == "key" and (tonumber(sp.questLevel) or 0) < Hub.KEY_LEVEL) then out[#out + 1] = sp end
+  end
+  return out
+end
+-- the generation the lists were worked out for (Endgame.lua keys its own on it)
+function Hub.Gen() return gen end
 -- an item's name in your language (the game's), else our data's English one - and the game asked to load it, so the
 -- next look has it
 local function itemName(id, fallback)
@@ -162,11 +172,7 @@ function Hub.Build()
     end
   end
   -- the dungeons worth a run at 60: their own quests' level, or what they carry
-  local others = {}
-  for _, sp in ipairs(specials) do
-    local k = kind(sp)
-    if (k ~= "reward" or sp.sixty) and not (k == "key" and (tonumber(sp.questLevel) or 0) < Hub.KEY_LEVEL) then others[#others + 1] = sp end
-  end
+  local others = Hub.Others(specials)
   local rewardIn = {}
   for _, rw in ipairs(ns.SIXTY_REWARDS or {}) do
     local r = tripOf(rw.q, dungeons)
@@ -232,8 +238,8 @@ function Hub.Build()
   return out
 end
 
--- how many items each section lists (the attunements: the ones not done) and their sum: the rail's side trips count
--- at 60 (UI/Dungeons.lua, Dungeons.Counts)
+-- how many items each section lists (the attunements: the ones not done) and their sum (Dungeons.Counts at 60; the
+-- rail counts the Level 60 plan, Endgame.Ranked)
 function Hub.Counts()
   local b = Hub.Build()
   local att = 0
@@ -242,49 +248,3 @@ function Hub.Counts()
   return out, out.dungeons + out.attune + out.class + out.reward
 end
 
--- a section's line under its row on the What now? card: counts and places, no time
---   dungeons: "2 keys, 5 dungeons"  attune: "1 of 3 done"  class: "Dreadsteed - Burning Steppes"  reward: "Worg Carrier and 3 more"
-local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
-local function firstAndMore(list)
-  local it = list[1]
-  if not it then return nil end
-  if #list == 1 then local where = Hub.Place(it); return it.name .. (where and (" - " .. where) or "") end
-  return it.name .. " and " .. (#list - 1) .. " more"
-end
-function Hub.Line(section)
-  local b = Hub.Build()
-  local list = b[section] or {}
-  if section == "dungeons" then
-    local keys = 0
-    for _, it in ipairs(list) do if it.key then keys = keys + 1 end end
-    local parts = {}
-    if keys > 0 then parts[#parts + 1] = plural(keys, "key", "keys") end
-    if #list - keys > 0 then parts[#parts + 1] = plural(#list - keys, "dungeon", "dungeons") end
-    return #parts > 0 and table.concat(parts, ", ") or "Nothing left"
-  elseif section == "attune" then
-    local done = 0
-    for _, it in ipairs(list) do if it.finished then done = done + 1 end end
-    if #list == 0 then return "None in your plan" end
-    if done == #list then return "All done" end
-    return done .. " of " .. #list .. " done"
-  end
-  return firstAndMore(list) or "Nothing left"
-end
--- the hub's sections on the What now? card, in order: { key (a side trips view), name, tip }
-Hub.ROWS = {
-  { key = "dungeons", name = "Dungeons", tip = "Dungeon keys, and the dungeons whose quests are worth a run at 60: keys, attunements, rewards. Opens the list; pick one to get its route." },
-  { key = "attune", name = "Attunements", tip = "Molten Core, Onyxia's Lair, Blackwing Lair: how far you are with each. Opens the list; pick one to get its route." },
-  { key = "class", name = "Class quests", tip = "Your class quests left, your epic mount first. Opens the list; pick one to get its route." },
-  { key = "reward", name = "Special rewards", tip = "Pets, toys and trinkets from quests you skipped. Opens the list; pick one to get its route." },
-}
--- has the section anything to show (the attunements: any, done or not)
-function Hub.Has(section) return #(Hub.Build()[section] or {}) > 0 end
--- the side trips window on that section's view
-function Hub.Open(section) if ns.Dungeons then ns.Dungeons.Show(section) end end
--- the item of the hub that is route r (the side trips window's line for it at 60)
-function Hub.ItemOf(r)
-  local b = Hub.Build()
-  for _, k in ipairs({ "dungeons", "attune", "class", "reward" }) do
-    for _, it in ipairs(b[k]) do if it.route == r and not it.item then return it end end
-  end
-end

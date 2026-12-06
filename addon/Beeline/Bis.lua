@@ -11,12 +11,17 @@
 --     over what you wear, for your spec; gain >= UPGRADE_GAIN is its own upgrade arrow. OnChanged(fn): its settings
 --     changed.
 --   Pawn (PawnGetItemData, PawnIsItemAnUpgrade once PawnIsInitialized): an upgrade by your scales.
+--   LootOptimizer Forever (its global LOF, after it has loaded: LOF.db; LOF.Resolver.Upgrade.GetTooltipInfo(link) ->
+--     nil (its advisor off, not gear, not loaded yet) or { self = { percent, emptySlot } when it beats what you wear }):
+--     an upgrade by its stat weights, its percent over the item it replaces as the gain.
 --   Beeline's simple stat weights per class and talent tree (Upgrade.lua).
 -- Every one of them only for an item your class can use (Upgrade.Usable: armor type, weapon skills, level).
 -- BiS-Tooltip (no API: its globals, read with care): Bistooltip_items[itemID] = { { class_name, spec_name, ... } },
 --   BistooltipAddon.playerClassName / playerSpecs (your class and specs, its names), Bistooltip_horde_to_ali (a Horde
 --   item's Alliance twin, the id its lists use): "on your BiS list", behind the dungeon's "?".
--- No list addon: the Dungeons view says once, dimly, which addon to get (Bis.INSTALL). Never on the card.
+-- What drops where also takes in DungeonJournal's loot tables when it is there (Ext/Journal.lua). An upgrade you already
+-- own (Ext/Holdings.lua: LOF's Holdings, Syndicator, your bags and bank) is left out, counted as owned.
+-- No list addon: the Level 60 window's help link says which addon to get (Bis.INSTALL, Ext.lua). Never on the card.
 -- Every read is in pcall and type-checked: a broken or changed global is "not installed". Results are kept per item
 -- and per dungeon until your gear changes (PLAYER_EQUIPMENT_CHANGED), your talents change or Forever Leveling BiS says
 -- its settings did; an item the game hadn't yet is answered when it arrives (FR_GEAR_INFO: the view is drawn again).
@@ -47,6 +52,16 @@ local function bistip()
   if not okC or type(cls) ~= "string" or type(specs) ~= "table" then return nil end
   return items, cls, specs
 end
+-- LootOptimizer Forever's upgrade advisor, checked (nil before it has loaded or when its shape isn't what we read)
+local function lofUp()
+  if ns.Ext.IsOff("LOF upgrades") or not ns.Ext.Loaded("LOF") then return nil end
+  local L = get("LOF")
+  if type(ns.Ext.Field(L, "db")) ~= "table" then return nil end
+  local U = ns.Ext.Field(L, "Resolver", "Upgrade")
+  if type(U) ~= "table" or type(U.GetTooltipInfo) ~= "function" then ns.Ext.Off("LOF upgrades", "no LOF.Resolver.Upgrade.GetTooltipInfo"); return nil end
+  return U
+end
+Bis.LOF_EMPTY_GAIN = 0.1 -- (an empty slot filled: LOF gives no percent)
 local function pawn()
   if not get("PawnIsInitialized") then return false end
   return type(get("PawnGetItemData")) == "function" and type(get("PawnIsItemAnUpgrade")) == "function"
@@ -54,7 +69,7 @@ end
 -- what you have: { list = "BiS-Tooltip" | nil (a BiS list), gain = "Forever Leveling BiS" | "Pawn" | nil (upgrades) }
 function Bis.Sources()
   local list = bistip() and "BiS-Tooltip" or nil
-  local gain = (flb() and "Forever Leveling BiS") or (pawn() and "Pawn") or nil
+  local gain = (flb() and "Forever Leveling BiS") or (pawn() and "Pawn") or (lofUp() and "LootOptimizer Forever") or nil
   return { list = list, gain = gain }
 end
 -- has a gear addon of the kind the install line is for (a list or Forever Leveling BiS): no line then
@@ -64,6 +79,7 @@ function Bis.Method()
   local s = Bis.Sources()
   if s.gain == "Forever Leveling BiS" then return "judged by Forever Leveling BiS" end
   if s.gain == "Pawn" then return "judged by your Pawn scales" end
+  if s.gain == "LootOptimizer Forever" then return "judged by LootOptimizer Forever's stat weights" end
   local role = ns.Upgrade and ns.Upgrade.Role()
   return "judged by Beeline's simple stat weights for " .. ((role and role.tree) or "your class")
 end
@@ -136,6 +152,20 @@ function Bis.Judge(id)
     end)
     if ok and up ~= nil then v, gain = up, g end
   end
+  if v == nil then
+    local LU = lofUp()
+    if LU then
+      local ok, info = pcall(LU.GetTooltipInfo, f.link)
+      if not ok then ns.Ext.Off("LOF upgrades", info)
+      elseif type(info) == "table" then
+        local me = info.self
+        if type(me) == "table" then
+          local p = tonumber(me.percent)
+          v, gain = true, p and (p / 100) or Bis.LOF_EMPTY_GAIN
+        else v, gain = false, 0 end
+      end
+    end
+  end
   if v == nil then v, gain = U.Judge(id) end
   if v == nil then return nil end
   cache[id] = { v, gain or 0 }
@@ -151,16 +181,27 @@ local function ids(str) local out = {}; for x in tostring(str or ""):gmatch("%d+
 function Bis.Dungeon(r, quests)
   local d = dungeons[r]
   if d then return d end
-  local out = { up = {}, onList = 0, rewards = {}, pending = 0 }
+  local out = { up = {}, onList = 0, rewards = {}, pending = 0, owned = {}, journal = 0 }
   local U = ns.Upgrade
-  for _, id in ipairs(ids((ns.SIXTY_DROPS or {})[r.dungeonName or ""])) do
+  -- (our data's drops, then the ones only DungeonJournal has)
+  local list, seen = ids((ns.SIXTY_DROPS or {})[r.dungeonName or ""]), {}
+  for _, id in ipairs(list) do seen[id] = true end
+  for _, id in ipairs(ns.Journal and ns.Journal.Items(r.dungeonName) or {}) do
+    if not seen[id] then seen[id] = true; list[#list + 1] = id; out.journal = out.journal + 1 end
+  end
+  local H = ns.Holdings
+  for _, id in ipairs(list) do
     local listed = Bis.OnList(id)
     if listed then out.onList = out.onList + 1 end
     local v, gain = Bis.Judge(id)
     if v == nil then out.pending = out.pending + 1
     elseif v then
       local f = U.Facts(id)
-      out.up[#out.up + 1] = { item = id, name = f and f.name or ("item " .. id), slot = U.SlotName(f), gain = gain or 0, onList = listed or nil }
+      -- (one you own already: not one to go and get)
+      local where, src
+      if H then where, src = H.Owned(id) end
+      if where then out.owned[#out.owned + 1] = { item = id, name = f and f.name or ("item " .. id), where = where, src = src }
+      else out.up[#out.up + 1] = { item = id, name = f and f.name or ("item " .. id), slot = U.SlotName(f), gain = gain or 0, onList = listed or nil } end
     end
   end
   table.sort(out.up, function(a, b) if a.gain ~= b.gain then return a.gain > b.gain end return a.item < b.item end)
@@ -204,3 +245,8 @@ function Bis.Details(r, quests)
   for _, u in ipairs(d.up) do L[#L + 1] = "  " .. u.name .. (u.slot and (" - " .. u.slot) or "") .. (u.onList and " (on your BiS list)" or "") end
   return table.concat(L, "\n")
 end
+-- (the Level 60 window's help list: the gear addons, when none of their kind is there)
+ns.Ext.Help({ key = "FLB", name = "Forever Leveling BiS", order = 2, has = function() return Bis.HasList() end,
+  what = "best-in-slot upgrade picks" })
+ns.Ext.Help({ key = "Pawn", name = "Pawn", order = 5, has = function() return Bis.Sources().gain ~= nil end,
+  what = "your own stat scales judge upgrades" })

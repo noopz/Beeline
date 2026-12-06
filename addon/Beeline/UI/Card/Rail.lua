@@ -47,6 +47,8 @@ local counts, total = NONE, 0 -- the side trips' counts at the last layout (Rail
 -- Side trips: the window on the first kind with something for you (dungeons first); closed when it shows a trip view
 local function openTrips()
   local W = ns.Window
+  -- (level 60: the Level 60 window, one ranked plan - UI/Plan60.lua)
+  if ns.Hub and ns.Hub.AtCap() and ns.Plan60 then ns.Plan60.Toggle(); return end
   for _, v in ipairs(TRIP_VIEWS) do if W.IsShown(v) then W.Hide(); return end end
   local pick = "dungeons"
   for _, v in ipairs(TRIP_VIEWS) do if (counts[v] or 0) > 0 then pick = v; break end end
@@ -67,9 +69,13 @@ local ENTRIES = {
     tip = function() return { "Route", "Opens your steps from where you are, with your plan's zones  (/bee list)" } end },
   { key = "zones", icon = "icon-where", views = { zones = true }, run = function() ns.Fire("FR_TOGGLE_PATHS") end,
     tip = function() return { "Where to?", "Opens the zones you could go to now (Home base). Nothing changes unless you pick one." } end },
-  { key = "trips", icon = "icon-kill", views = { dungeons = true, attune = true, class = true, reward = true }, run = openTrips,
+  { key = "trips", icon = "icon-kill", views = { dungeons = true, attune = true, class = true, reward = true, plan60 = true }, run = openTrips,
     num = "gold", count = function() return total end,
     tip = function()
+      if ns.Hub and ns.Hub.AtCap() then
+        return { total > 0 and ("Level 60: " .. total .. (total == 1 and " thing" or " things") .. " worth doing") or "Level 60: nothing left worth a trip",
+          "Opens the Level 60 window: dungeon runs, keys, attunements, class chains and fun, best first." }
+      end
       return { total > 0 and ("Side trips: " .. Rail.TripText(counts)) or "Side trips: none left for you now",
         "Opens the side trips: dungeons, attunements, class quests and special rewards, each a trip that keeps your plan." }
     end },
@@ -191,7 +197,8 @@ function Rail.Update()
   tab.label:SetText(on and "<" or ">")
   if not on then return end
   counts, total = NONE, 0
-  if ns.Dungeons and ns.Dungeons.Counts then counts, total = ns.Dungeons.Counts() end
+  if ns.Hub and ns.Hub.AtCap() and ns.Endgame then total = #ns.Endgame.Ranked() -- (level 60: the ranked plan, worked out once per change)
+  elseif ns.Dungeons and ns.Dungeons.Counts then counts, total = ns.Dungeons.Counts() end
   local trip = BeelineData and BeelineData.dungeon and true or false
   local y, sepAt, footH = Rail.TOP_Y, nil, 0
   for _, e in ipairs(ENTRIES) do

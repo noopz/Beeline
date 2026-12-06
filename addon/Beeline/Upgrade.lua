@@ -132,7 +132,7 @@ end
 function Upgrade.Facts(id)
   local f = facts[id]
   if f then return f end
-  local name, link, _, _, req, _, _, _, loc = itemInfo(id)
+  local name, link, quality, _, req, _, _, _, loc, _, _, _, _, bind = itemInfo(id)
   if type(name) ~= "string" or name == "" then
     pending[id] = true
     listen()
@@ -142,7 +142,7 @@ function Upgrade.Facts(id)
   pending[id] = nil
   local _, _, _, loc2, _, classID, sub = instant(id)
   f = { id = id, link = type(link) == "string" and link or ("item:" .. id), name = name, loc = (loc ~= "" and loc) or loc2 or "",
-    classID = classID, sub = sub, req = tonumber(req) or 0 }
+    classID = classID, sub = sub, req = tonumber(req) or 0, quality = tonumber(quality), bind = tonumber(bind) }
   facts[id] = f
   return f
 end

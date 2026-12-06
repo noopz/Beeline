@@ -177,6 +177,62 @@ function S.ItemSlot(b)
   local bg = Style.Fill(b, "BACKGROUND"); bg:SetAllPoints(); paint(bg, C.black, 0.8)
   Style.Highlight(b, 0.15)
 end
+-- an item's icon (the level 60 payout strip, the run sheet): b.icon, b.edge (the item's quality: Style.PaintItemIcon), b.up
+-- (a small green arrow: an upgrade for you). A frame that takes the mouse for its tooltip (Style.SetItemIcon), no click
+function S.ItemIcon(parent, size)
+  local b = CreateFrame("Frame", nil, parent)
+  b:SetSize(size, size); b:EnableMouse(true)
+  b.edge = Style.Fill(b, "BACKGROUND"); b.edge:SetAllPoints(); paint(b.edge, C.black, 0.9)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 1, -1); b.icon:SetPoint("BOTTOMRIGHT", -1, 1); b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.upBg = b:CreateTexture(nil, "OVERLAY", nil, 1); b.upBg:SetTexture(MEDIA .. "disc"); b.upBg:SetSize(size * 0.5, size * 0.5); b.upBg:SetPoint("BOTTOMRIGHT", 3, -3); paint(b.upBg, C.black, 0.85)
+  b.up = b:CreateTexture(nil, "OVERLAY", nil, 2); b.up:SetTexture(MEDIA .. "icon-up"); b.up:SetSize(size * 0.34, size * 0.34); b.up:SetPoint("CENTER", b.upBg, "CENTER", 0, 0); paint(b.up, C.good)
+  b.up:Hide(); b.upBg:Hide()
+  return b
+end
+-- the edge in the item's quality colour (the game's), a quiet grey before the game has the item
+function S.PaintItemIcon(b, quality)
+  local r, g, bl = 0.35, 0.35, 0.35
+  if quality and GetItemQualityColor then local ok, a, b2, c = pcall(GetItemQualityColor, quality); if ok and a then r, g, bl = a, b2, c end end
+  b.edge:SetVertexColor(r, g, bl, 1)
+end
+-- a candidate's kind (Endgame.lua: run, key, attune, class, fun, finish, legacy, books) as a badge: our glyph on a disc in
+-- its colour
+S.BADGE = { run = { "icon-kill", "mob" }, key = { "icon-key", "gold" }, attune = { "icon-accept", "gold" }, class = { "icon-train", "good" },
+  fun = { "icon-star", "lilac" }, finish = { "icon-turnin", "blue" }, legacy = { "icon-where", "lilac" }, books = { "icon-note", "lilac" } }
+function S.Badge(parent, size)
+  local b = CreateFrame("Frame", nil, parent)
+  b:SetSize(size, size)
+  b.disc = b:CreateTexture(nil, "ARTWORK", nil, 1); b.disc:SetTexture(MEDIA .. "disc"); b.disc:SetAllPoints()
+  b.icon = b:CreateTexture(nil, "ARTWORK", nil, 2); b.icon:SetSize(size * 0.58, size * 0.58); b.icon:SetPoint("CENTER"); paint(b.icon, C.glyphOnDisc)
+  return b
+end
+function S.PaintBadge(b, kind)
+  local d = S.BADGE[kind] or S.BADGE.run
+  local c = C[d[2]] or C.gold
+  b.icon:SetTexture(MEDIA .. d[1]); paint(b.icon, C.glyphOnDisc)
+  b.disc:SetVertexColor(c[1], c[2], c[3], 1)
+end
+-- the colour of a kind (its badge's): a row's stripe, the card's mark
+function S.BadgeColor(kind) local d = S.BADGE[kind] or S.BADGE.run; return C[d[2]] or C.gold end
+function S.BadgeGlyph(kind) return (S.BADGE[kind] or S.BADGE.run)[1] end
+-- a filter chip (the Level 60 window's All / Keys / ...): a pill, gold while on (Style.PaintChip)
+function S.Chip(parent, label, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetHeight(20)
+  b.bg = Style.RowBg(b, 9, 0.06)
+  b.label = Style.Text(b, 11, C.sub); b.label:SetPoint("CENTER", 0, 0); b.label:SetJustifyH("CENTER"); b.label:SetWordWrap(false); b.label:SetText(label)
+  b:SetWidth(math.ceil(b.label:GetStringWidth()) + 22)
+  b:SetScript("OnClick", onClick)
+  b:SetScript("OnEnter", function(self) if not self.on then self.label:SetTextColor(C.text[1], C.text[2], C.text[3]) end end)
+  b:SetScript("OnLeave", function(self) Style.PaintChip(self, self.on) end)
+  return b
+end
+function S.PaintChip(b, on)
+  b.on = on and true or false
+  Style.SetRowBg(b.bg, on and 0.2 or 0.06, on and C.gold or C.white)
+  local c = on and C.gold or C.sub
+  b.label:SetTextColor(c[1], c[2], c[3])
+end
 -- the Options toggle's box on row b (wash on hover, ring, tick); Style.PaintCheck(b, on) shows the state
 function S.Check(b)
   b.wash = Style.Fill(b, "BACKGROUND"); b.wash:SetAllPoints(); paint(b.wash, C.white, 0.06); b.wash:Hide()

@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.19.0 - 2026-12-06
+- Level 60, redesigned: the card recommends one thing to do, like it does while you level. For example "Run Blackrock Depths", with what it pays and the items it drops for you. Hover an icon for the game's tooltip and compare. Go takes you there. Something else shows the next pick. The pick stays until it's done or you skip it. If you still have quests worth finishing in your log, those come first.
+- Level 60: one ranked list replaces the four tabs. It's sorted by what's best for you: keys, attunements, class chains, your gear upgrades and how far away it is. Filter by Keys, Attunements, Class, Gear or Fun.
+- Level 60: attunements and class chains show as step tracks, with the current step and where it is.
+- Level 60: each dungeon has a short run sheet: the key you need first, what to pick up before, your quests and upgrades by boss, and the hand-ins after.
+- Better with other addons, all optional:
+  - DungeonJournal: kill order and full loot tables.
+  - LootOptimizer Forever or Syndicator: upgrades you already own on an alt or in the bank are left out.
+  - Legacy Forever: its challenges show under Fun.
+  - HandyNotes Forever Books: books left to find show under Fun.
+  - Auctionator: the gold value of a run's BoE drops.
+  Beeline works fully without them. The "?" says which addon each fact came from.
+
 ## 3.18.2 - 2026-12-06
 - Card: when you're standing at a quest giver who has plan work you can do right now, the card has you do it before walking anywhere else. It no longer sends you to the next NPC and then back again. Seen in Shadowglen: after handing The Balance of Nature in to Conservator Ilthalaine, the card sent you to Tarindrella and then back to Ilthalaine for Hallowed Sigil and the next quest. The same thing happened in Coldridge Valley, Northshire and Camp Narache.
 - Card: a ready hand-in at the giver beside you is no longer skipped when the plan's next step is across the zone. Seen on Zephras Isle with Rorian the Dayseeker.

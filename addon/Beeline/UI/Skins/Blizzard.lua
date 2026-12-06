@@ -228,6 +228,56 @@ function B.RowEdge(parent, w, x, y)
   e:SetAlpha(0)
   return e
 end
+-- an item's icon: the action slot's art around it and the game's quality frame (the bags' look)
+function B.ItemIcon(parent, size)
+  local b = Bee.ItemIcon(parent, size)
+  b.edge:SetAlpha(0)
+  b.slot = b:CreateTexture(nil, "BACKGROUND", nil, -1); b.slot:SetTexture("Interface\\Buttons\\UI-Quickslot2"); b.slot:SetPoint("CENTER"); b.slot:SetSize(size * 1.8, size * 1.8)
+  b.icon:ClearAllPoints(); b.icon:SetAllPoints()
+  b.frame = b:CreateTexture(nil, "OVERLAY", nil, 0); b.frame:SetTexture("Interface\\Common\\WhiteIconFrame"); b.frame:SetAllPoints()
+  return b
+end
+function B.PaintItemIcon(b, quality)
+  local r, g, bl, show = 1, 1, 1, false
+  if quality and quality >= 2 and GetItemQualityColor then local ok, a, b2, c = pcall(GetItemQualityColor, quality); if ok and a then r, g, bl, show = a, b2, c, true end end
+  b.frame:SetVertexColor(r, g, bl, 1); b.frame:SetShown(show)
+end
+-- a candidate's kind: the game's own icon for it in the slot's art (your class: the class circles)
+B.BADGE_ICON = { run = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", key = "Interface\\Icons\\INV_Misc_Key_14",
+  attune = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", fun = "Interface\\Icons\\INV_Box_PetCarrier_01", finish = "Interface\\GossipFrame\\ActiveQuestIcon",
+  legacy = "Interface\\Icons\\INV_Misc_Map_01", books = "Interface\\Icons\\INV_Misc_Book_09" }
+function B.Badge(parent, size)
+  local b = CreateFrame("Frame", nil, parent)
+  b:SetSize(size, size)
+  b.disc = b:CreateTexture(nil, "BACKGROUND"); b.disc:SetTexture("Interface\\Buttons\\UI-Quickslot2"); b.disc:SetPoint("CENTER"); b.disc:SetSize(size * 1.8, size * 1.8)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetAllPoints()
+  return b
+end
+function B.PaintBadge(b, kind)
+  b.icon:SetVertexColor(1, 1, 1, 1)
+  if kind == "class" and CLASS_ICON_TCOORDS then
+    local _, cls = UnitClass("player")
+    local t = cls and CLASS_ICON_TCOORDS[cls]
+    if t then b.icon:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles"); b.icon:SetTexCoord(t[1], t[2], t[3], t[4]); return end
+  end
+  b.icon:SetTexture(B.BADGE_ICON[kind] or B.BADGE_ICON.run)
+  if kind == "finish" then b.icon:SetTexCoord(0, 1, 0, 1) else b.icon:SetTexCoord(ICON[1], ICON[2], ICON[3], ICON[4]) end
+end
+-- a filter chip: the red panel button, lit while on
+function B.Chip(parent, label, onClick)
+  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  b:SetText(label); b:SetHeight(22)
+  b.label = b:GetFontString()
+  b:SetWidth(math.ceil(b.label:GetStringWidth()) + 24)
+  b:SetScript("OnClick", onClick)
+  return b
+end
+function B.PaintChip(b, on)
+  b.on = on and true or false
+  if on then b:LockHighlight() else b:UnlockHighlight() end
+  local c = on and C.text or C.gold
+  b.label:SetTextColor(c[1], c[2], c[3])
+end
 -- the quest log's title highlight under the mouse
 function B.Highlight(parent, a, c, inset)
   local hl = parent:CreateTexture(nil, "HIGHLIGHT")

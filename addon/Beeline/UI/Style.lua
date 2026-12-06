@@ -198,6 +198,30 @@ function Style.ScrollGrip(parent, track, thumb, setFraction)
   return grip
 end
 
+-- An item's own tooltip, the game's (in your language, its stats and set), with the compare tooltip beside it (what
+-- you wear in that slot) - the level 60 payout icons
+function Style.ItemTip(owner, id)
+  if not (owner and id and GameTooltip) then return end
+  -- (below and right of the icon: the headline and the strip it sits in stay readable)
+  GameTooltip:SetOwner(owner, "ANCHOR_NONE"); GameTooltip:ClearAllPoints(); GameTooltip:SetPoint("TOPLEFT", owner, "BOTTOMRIGHT", 2, -2)
+  if GameTooltip.SetItemByID then pcall(GameTooltip.SetItemByID, GameTooltip, id) else pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. id) end
+  GameTooltip:Show()
+  if GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
+end
+-- an item icon (Style.ItemIcon) on item id: the game's icon (a question mark until it has the item), its quality's edge,
+-- the green arrow when up (an upgrade for you), and its tooltip on hover
+local function iconEnter(self) Style.ItemTip(self, self.itemID); if self.onEnter then self.onEnter(self) end end
+local function iconLeave(self) GameTooltip:Hide(); if self.onLeave then self.onLeave(self) end end
+function Style.SetItemIcon(b, id, up)
+  b.itemID = id
+  b.icon:SetTexture((id and ns.GetItemIcon and ns.GetItemIcon(id)) or 134400)
+  local q
+  if id and ns.GetItemInfo then local ok, _, _, quality = pcall(ns.GetItemInfo, id); if ok then q = quality end end
+  Style.PaintItemIcon(b, q)
+  b.up:SetShown(up and true or false); if b.upBg then b.upBg:SetShown(up and true or false) end
+  if not b.tipSet then b:SetScript("OnEnter", iconEnter); b:SetScript("OnLeave", iconLeave); b.tipSet = true end
+end
+
 -- the slim bars under the card (Style.CardBar, a skin's): they stack under the card in order (1 first), the shown ones only
 Style.cardBars = {}
 function Style.StackCardBars()

@@ -46,7 +46,10 @@ local function build()
   f.title = Style.Text(f, 11, C.gold, "OUTLINE"); f.title:SetPoint("TOPLEFT", PAD, -11 + HY); f.title:SetWordWrap(false)
   -- "?": why the card sends you here, in a line or two (UI/Explain.lua, worked out on the click). Always on the header,
   -- not in the hover bar: the moment you wonder is the moment you look at the card
-  f.help = Style.Button(f, "?", 16, 16, function(self) if ns.Explain then ns.Explain.Show(self, ns.Engine.Shown and ns.Engine.Shown()) end end, "Why this step? Click to see.", C.gold)
+  f.help = Style.Button(f, "?", 16, 16, function(self)
+    -- (level 60: why the card's pick, part by part - UI/Card/Sixty.lua)
+    if f.cur.six == "pick" then Card.PickHelp(self) elseif ns.Explain then ns.Explain.Show(self, ns.Engine.Shown and ns.Engine.Shown()) end
+  end, "Why this step? Click to see.", C.gold)
   f.help:SetPoint("TOPRIGHT", -PAD + 4, -8 + HY)
   f.count = Style.Text(f, 10, C.dim); f.count:SetPoint("RIGHT", f.help, "LEFT", -6, 0); f.count:SetJustifyH("RIGHT")
   f.title:SetPoint("RIGHT", f.count, "LEFT", -8, 0)
@@ -432,11 +435,12 @@ fillCard = function()
       -- (Card.UpdateInner fills it once: refreshes standing here change nothing on it)
       cur.doneData, cur.doneLvl, cur.doneFin = data, (UnitLevel and UnitLevel("player")) or 1, ns.Engine.Finishing()
       if maxed then
-        -- (level 60: What now? - your log cleared, what now again. UI/Card/Sixty.lua; its preview counts your log:
-        -- drawn again when your log changes, cur.doneSig)
+        -- (level 60: the pick - one thing to do next, held until it's done. UI/Card/Sixty.lua over Endgame.lua; drawn
+        -- again when your log changes, cur.doneSig, or the pick does, cur.pickSig)
         cur.celebrate = true
         cur.doneSig = ns.ClearLog and ns.ClearLog.Build().sig
-        Card.FillWhatNow(cur.titleText, cur.detail, cur.doneFin)
+        Card.FillPick(cur.titleText, cur.detail, look)
+        cur.pickSig = Card.PickSig()
       else
         local opts = {}
         for _, r in ipairs(nextBases(true)) do if r.route and (r.questsLeft or 0) > 0 then opts[#opts + 1] = r end end
@@ -642,7 +646,8 @@ layoutCard = function()
   end
   -- (a title that fits on its line takes it up to the distance: its line is above the tool row. One that wraps runs
   -- beside the tool row; the detail under two lines of it is already past the row and has the width back)
-  local wide = inner - x0 - DIST_W - 4
+  -- (the level 60 pick has no distance: its headline takes the whole line)
+  local wide = inner - x0 - ((cur.six == "pick") and 0 or DIST_W) - 4
   cur.titleText:SetWidth(wide)
   if (cur.titleText:GetStringWidth() or 0) > wide then cur.titleText:SetWidth(inner - x0 - math.max(DIST_W, toolW) - 4) end
   local past = toolW > 0 and cur.titleText:GetStringHeight() + 4 >= 18 + Card.TOOL
@@ -860,6 +865,7 @@ function Card.UpdateInner(animate)
       and not (ns.Demo and ns.Demo.active) and cur.doneLvl == ((UnitLevel and UnitLevel("player")) or 1)
       and not (ns.Dungeon and select(2, ns.Dungeon.Inside())) and cur.doneFin == ns.Engine.Finishing()
       and (not cur.doneSig or cur.doneSig == ns.ClearLog.Sig())
+      and (cur.six ~= "pick" or cur.pickSig == Card.PickSig())
     if not same then Card.Fill() end
     Card.Layout()
   end
