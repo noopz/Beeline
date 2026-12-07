@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.20.1 - 2026-12-07
+- Card in a dungeon: one short line, such as "No quests from your log in here" or "1 quest to do in here - 1 done". Quests you never picked up and the ones already done are behind "?". Inside a dungeon, the rows under the card only show work you can do in there.
+- Card: shorter lines in several other places:
+  - "Not finished" names one objective, or says how many are left.
+  - Extra hand-ins nearby are a count: "Also hand in 3 quests nearby".
+  - The home-base nudge just says it's time to pick your next base.
+  - Trip goals name the quest.
+
 ## 3.20.0 - 2026-12-06
 - Beeline is about leveling, dungeons and attunements. Gear upgrades are gone, including the experimental option from 3.19.1, along with the Legacy Forever, Forever Books, Auctionator and LootOptimizer/Syndicator extras. If you want gear advice, BiS-Tooltip and LootOptimizer Forever still do that well.
 - Level 60: the list's filters are All, Keys, Attunements, Class and Fun. Fun now lists only pets, mounts and mount-speed items, and toys, for example Carrot on a Stick, Smolderweb Carrier and the Replica Rod. Plain stat trinkets and low-level gear no longer show.

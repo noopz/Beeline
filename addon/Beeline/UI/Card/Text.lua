@@ -43,6 +43,10 @@ function Card.Describe(s)
     if s.from then text = text:gsub(" %((.-)%)$", function(inner) if not inner:find("^in ") then return "" end end) end
     -- (a client in another language: the step's own quest log line, in its words - "Zähes Wolfsfleisch" - when the log has it)
     if not ns.ENGLISH then local o = ns.Engine.ObjectiveFor(s); if o and o.text ~= "" then text = ns.Util.Countless(o.text) end end
+    -- (an object that is the thing itself says it once: "Loot Augustus' Receipt Book", not "Loot 1 Augustus' Receipt Book
+    -- from Augustus' Receipt Book" - three lines under a trip's headline)
+    local n, item, src = text:match("^Loot (%d+) (.-) from (.+)$")
+    if item and item == src then text = "Loot " .. (n == "1" and "" or (n .. " ")) .. item end
     title = Style.Hex(kind.color) .. text .. "|r"
     detail = qname and (qc .. qname .. "|r") or nil
     if s.from then detail = (detail and (detail .. " - ") or "") .. "from " .. s.from end
@@ -135,17 +139,22 @@ function Card.TripTitle(legs)
   return kind, title, head
 end
 -- the line under it: where the trip ends. A travel step: "then on to Stranglethorn Vale" (nothing when the headline
--- already goes there); a quest step: "then Accept Hearts of the Lost in Wetlands"
-function Card.TripGoal(s, legs, head)
+-- already goes there); a quest step: "then Accept Hearts of the Lost in Wetlands"; a quest's work by its quest:
+-- "then Pearl Diving in Stranglethorn", not "then Loot 9 Blue Pearl from Giant Clam in Stranglethorn" (with the flight
+-- master's line above it, three lines under the headline)
+-- (short: under the flight master's line, a goal of more than GOAL_SHORT letters without its zone - one line each)
+Card.GOAL_SHORT = 32
+function Card.TripGoal(s, legs, head, short)
   if s.k == "fly" then
     local place = s.boat and ((s.text or ""):match("^Boat to (.+)$") or s.dest) or s.dest or s.text
     if not place or (#legs == 1 and (head or ""):find(place, 1, true)) then return nil end
     return "then on to " .. place
   end
   local what = plain((Card.Describe(s)))
+  if s.k == "obj" and s.q then local qn = ns.Util.QuestTitle(s.q, s.name); if qn and qn ~= "" then what = qn end end
   local pm = ns.State.Position()
   local zname = s.zone and ns.Util.ZoneShown(s.m, s.zone)
-  local zone = (zname and s.m and pm ~= s.m and not what:find(zname, 1, true)) and (" in " .. Style.ShortZone(zname)) or ""
+  local zone = (not short and zname and s.m and pm ~= s.m and not what:find(zname, 1, true)) and (" in " .. Style.ShortZone(zname)) or ""
   return "then " .. what .. zone
 end
 -- the card's lines for the trip under its headline, one short line each: a flight path to pick up first, what the leg
@@ -187,7 +196,8 @@ function Card.StepNote(s, i, status, headTrip)
     local left = {}
     local q = ns.State.Quest(s.q)
     for _, o in ipairs(q and q.objectives or {}) do if not o.finished then left[#left + 1] = o.text end end
-    return "Not finished: " .. (#left > 0 and table.concat(left, ", ") or "objectives left"), C.warn
+    -- (one objective by its words; several counted - a list of them on the card is a wall of text, the quest log has them)
+    return "Not finished: " .. (#left == 1 and left[1] or #left > 1 and (#left .. " objectives left") or "objectives left"), C.warn
   elseif status == "later" and ns.Engine.NotYet(i) == "objectives" then
     -- a hand-in whose work (no place in the quest data) you skipped: it comes back when the quest is ready
     return "Finish this one as you go. It comes back when it's ready.", C.sub

@@ -52,7 +52,8 @@ function Extras.Line()
   if #list == 1 then return string.format("Also hand in: %s  ->  %s, %s", first.name, first.npc, ns.Style.Distance(first.yards)) end
   local same = true; for _, x in ipairs(list) do if x.npc ~= first.npc then same = false end end
   if same then return string.format("Also hand in %d quests  ->  %s, %s", #list, first.npc, ns.Style.Distance(first.yards)) end
-  return string.format("Also hand in: %s (+%d more nearby)  ->  %s, %s", first.name, #list - 1, first.npc, ns.Style.Distance(first.yards))
+  -- (several to different NPCs: counted, the nearest named - no list of quest names on the card)
+  return string.format("Also hand in %d quests nearby  ->  %s, %s", #list, first.npc, ns.Style.Distance(first.yards))
 end
 
 local last

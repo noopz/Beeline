@@ -43,20 +43,14 @@ function Offers.Summary(level)
   for _, z in ipairs(zones) do if same(z.name, cur) then mine = z end end
   local top = zones[1]
   if top and mine and top ~= mine and (top.xph or 0) >= (mine.xph or 0) * Offers.BEATS then better = top end
-  if top then
-    local best = {}
-    for k = 1, math.min(3, #zones) do
-      local z = zones[k]
-      best[#best + 1] = ns.Style.ShortZone(z.name) .. string.format(" %.0fk", (z.xph or 0) / 1000) .. (same(z.name, cur) and " (yours)" or "")
-    end
-    parts[#parts + 1] = "best zones now: " .. table.concat(best, ", ")
-  end
+  -- (the best zone by name, not a list of three with their rates: the rest are in Where to?, the row's button)
+  if top and not better then parts[#parts + 1] = "best zone now: " .. ns.Style.ShortZone(top.name) .. (same(top.name, cur) and " (yours)" or "") end
   if better then parts[#parts + 1] = ns.Style.ShortZone(better.name) .. " clearly beats " .. ns.Style.ShortZone(mine.name) end
   if #parts == 0 then return nil end
   return string.format("Level %d: %s", level, table.concat(parts, " - ")), better
 end
 
--- Near the end of your home base: "About 9k XP left here. Next bases: A, B, C" - when what is left there is under a
+-- Near the end of your home base: "About 9k XP left here. Time to pick your next base." - when what is left there is under a
 -- quarter of your level (the player picks the next one; nothing switches). Its x hides it until your next level
 Offers.BASE_SHARE = 0.25
 -- the next bases it names (ns.ZoneChoices: every zone route looked at) are kept for the card's layouts, until a quest,
@@ -90,7 +84,8 @@ function Offers.BaseNudge()
   if not (left and need and need > 0 and left > 0 and left < Offers.BASE_SHARE * need) then return nil end
   local names = nextBases(d, L)
   local short = ns.Paths and ns.Paths.Short and ns.Paths.Short(left) or tostring(math.floor(left))
-  return "About " .. short .. " XP left here." .. (#names > 0 and (" Next bases: " .. table.concat(names, ", ")) or ""), d.id
+  -- (the bases themselves are Where to?'s rows, the row's button: no list of zones on the card)
+  return "About " .. short .. " XP left here." .. (#names > 0 and " Time to pick your next base." or ""), d.id
 end
 -- the card row: for a while after a ding (a ding we haven't shown yet counts as just now); else the home base nudge
 function Offers.Current()

@@ -5,8 +5,8 @@
 --             at this spot; target / use-item buttons; note or warning
 --   timeline: the next few steps on a vertical line with coloured nodes
 --   controls: icon buttons that fade in while the mouse is over the card
---   inside a dungeon (no coordinates in there): the dungeon's name and what your quest log has for it, with live
---             bars - Card.FillDungeon; the plan's step waits in the timeline below
+--   inside a dungeon (no coordinates in there): the dungeon's name, one sub-line and live bars for what your quest
+--             log has to do in there - Card.FillDungeon; the rest behind the "?"; rows only for work in there
 -- its words: UI/Card/Text.lua; its secure buttons: UI/Card/Secure.lua; its footer: UI/Card/Footer.lua
 local _, ns = ...
 local pcall = ns.PCall or pcall -- (a job never pauses under it: Core.lua)
@@ -47,8 +47,8 @@ local function build()
   -- "?": why the card sends you here, in a line or two (UI/Explain.lua, worked out on the click). Always on the header,
   -- not in the hover bar: the moment you wonder is the moment you look at the card
   f.help = Style.Button(f, "?", 16, 16, function(self)
-    -- (level 60: why the card's pick, part by part - UI/Card/Sixty.lua)
-    if f.cur.six == "pick" then Card.PickHelp(self) elseif ns.Explain then ns.Explain.Show(self, ns.Engine.Shown and ns.Engine.Shown()) end
+    -- (level 60: why the card's pick, part by part - UI/Card/Sixty.lua; inside a dungeon: what its card leaves out)
+    if f.cur.six == "pick" then Card.PickHelp(self) elseif f.cur.dungeon then Card.DungeonHelp(self) elseif ns.Explain then ns.Explain.Show(self, ns.Engine.Shown and ns.Engine.Shown()) end
   end, "Why this step? Click to see.", C.gold)
   f.help:SetPoint("TOPRIGHT", -PAD + 4, -8 + HY)
   f.count = Style.Text(f, 10, C.dim); f.count:SetPoint("RIGHT", f.help, "LEFT", -6, 0); f.count:SetJustifyH("RIGHT")
@@ -234,41 +234,36 @@ local function objectiveBar(bar, s, o, kind, idx)
 end
 
 -- Inside a dungeon: the game gives no coordinates in there, so no plan step can be pointed at. The card shows the
--- dungeon and what your quest log has for it instead (Dungeon.lua): each quest with a live bar per objective, the
--- finished ones ticked; quests picked up inside; and the ones you could have brought but didn't. The plan's own step
--- is the first line of the timeline below. Walking out brings the normal card back.
-Card.DUNGEON_BARS = 12 -- bars at most; quests past that are one line each in the note
+-- dungeon and what your quest log has for it instead (Dungeon.lua): one sub-line ("2 quests to do in here", "No quests
+-- from your log in here") and a live bar per objective still to do. Everything else is behind the header's "?"
+-- (Card.DungeonHelp): the quests done in there, the ones picked up inside, the ones you never picked up and who gives
+-- them. No quest names in a line on the card face (a list of five quests and their givers under "Nothing in your
+-- quest log is done in here" was "so much stuff to basically say, I don't have any quests in here" - a player). The
+-- rows under the card show only work inside this instance (Card.InInstance). Walking out brings the normal card back.
+Card.DUNGEON_BARS = 12 -- bars at most; quests past that are counted on one line, their names behind the "?"
 -- with more than this many quests to do in there, the card is compact: one bar a quest and no names above them - a
 -- quest of one objective is what to get and its count, one of several is its name and the parts done ("Legends of
--- Maraudon 1/4") - and at most DUNGEON_BARS_COMPACT bars, the rest on the "Also:" line. (A bar an objective and a name
--- above each quest, with 6 quests in Maraudon, filled half the screen: a player)
+-- Maraudon 1/4") - and at most DUNGEON_BARS_COMPACT bars, the rest counted. (A bar an objective and a name above each
+-- quest, with 6 quests in Maraudon, filled half the screen: a player)
 Card.DUNGEON_COMPACT = 2
 Card.DUNGEON_BARS_COMPACT = 5
-local TICK = Style.GlyphTag("icon-check", 12) .. " "
-local function namesOf(list, max)
-  local t, seen, u = {}, {}, {}
-  for _, e in ipairs(list) do if not seen[e.name] then seen[e.name] = true; u[#u + 1] = e end end
-  list = u
-  for k, e in ipairs(list) do
-    if k > max then t[#t + 1] = string.format("+%d more", #list - max); break end
-    t[#t + 1] = e.name .. (e.from and (" |cff8e99ad(" .. e.from .. ")|r") or "")
-  end
-  return table.concat(t, ", ")
-end
+Card.DUNGEON_HELP_MAX = 8 -- names at most per list in the "?" ("+3 more" after them)
+local function plural(n, one) return n .. " " .. one .. (n == 1 and "" or "s") end
 function Card.FillDungeon(name, id, bar, look)
   local cur = f.cur
   local st = ns.Dungeon.State(id)
   local kind = Style.KIND.obj
   look(kind.color, "icon-kill")
-  cur.dungeon = { name = name, id = id, done = st.done, total = st.total }
-  cur.titleText:SetText(Style.Hex(Style.ZoneColor(name)) .. name .. "|r")
   local left = 0
   for _, q in ipairs(st.quests) do if not q.ready then left = left + 1 end end
-  if #st.quests == 0 then cur.detail:SetText("Nothing in your quest log is done in here")
-  elseif left == 0 then cur.detail:SetText(string.format("All %d quest%s for here done", #st.quests, #st.quests == 1 and "" or "s"))
+  local ready, over, inside = {}, {}, {}
+  for _, e in ipairs(st.inside) do inside[e.q] = true end
+  cur.dungeon = { name = name, id = id, done = st.done, total = st.total, st = st, ready = ready, over = over, inside = inside }
+  cur.titleText:SetText(Style.Hex(Style.ZoneColor(name)) .. name .. "|r")
+  if #st.quests == 0 then cur.detail:SetText("No quests from your log in here")
+  elseif left == 0 then cur.detail:SetText(#st.quests == 1 and "Your quest for here is done" or string.format("All %d quests for here done", #st.quests))
   else cur.detail:SetText(string.format("%d quest%s to do in here%s", left, left == 1 and "" or "s", #st.quests > left and string.format(" - %d done", #st.quests - left) or "")) end
   cur.dist:SetText("")
-  local lines, over = {}, {}
   local function head(text)
     local n = cur.nbars + 1 -- sits above the next bar
     local h = cur.heads[n]
@@ -280,11 +275,9 @@ function Card.FillDungeon(name, id, bar, look)
   for _, q in ipairs(st.quests) do
     local title = Style.Hex(C.gold) .. q.name .. "|r"
     if q.ready then
-      lines[#lines + 1] = TICK .. "|cff5cdc7a" .. q.name .. "|r |cff8e99ad- done|r"
+      ready[#ready + 1] = q -- (counted in the sub-line, named behind the "?")
     elseif cur.nbars + (compact and 1 or math.max(1, #q.objectives)) > maxBars then
-      local n = 0
-      for _, o in ipairs(q.objectives) do if not o.finished then n = n + 1 end end
-      over[#over + 1] = q.name .. (n > 0 and string.format(" |cff8e99ad(%d left)|r", n) or "")
+      over[#over + 1] = q
     elseif compact and #q.objectives > 1 then
       -- one bar for the quest: its name and how many of its parts are done (each part's share of the bar as far as it got)
       local fin, frac = 0, 0
@@ -306,13 +299,55 @@ function Card.FillDungeon(name, id, bar, look)
       end
     end
   end
-  if #over > 0 then table.insert(lines, 1, "Also: " .. table.concat(over, ", ")) end
-  if #st.inside > 0 then lines[#lines + 1] = Style.Hex(C.gold) .. "Picked up in here:|r " .. namesOf(st.inside, 4) end
-  if #st.missed > 0 then lines[#lines + 1] = "|cff8a93a6Not picked up:|r " .. namesOf(st.missed, 4) end
-  setNote(table.concat(lines, "\n"), C.sub)
+  -- (the quests past the bars: a count, their names behind the "?")
+  setNote(#over > 0 and ("+" .. plural(#over, "more quest") .. " - see ?") or "", C.dim)
   f.title:SetText("|cffff7a6b" .. name:upper() .. "|r  |cff8a93a6DUNGEON|r")
   Card.UpdateProgress()
   Card.SetButtons(nil)
+end
+
+-- the dungeon card's "?": what the card face leaves out -> { { text, color, nowrap }, ... } (a quest a line, unwrapped:
+-- the tooltip is as wide as its widest line - every line wrapped, it was as narrow as the dungeon's name)
+function Card.DungeonLines()
+  local dg = f and f.cur and f.cur.dungeon
+  if not dg then return {} end
+  local out, st = {}, dg.st
+  local function add(t, c, nowrap) out[#out + 1] = { t, c or C.sub, nowrap } end
+  -- (one line a quest by its name: a quest of several copies - one per class, one per faction - is listed once)
+  local function uniq(list)
+    local u, seen = {}, {}
+    for _, e in ipairs(list) do if not seen[e.name] then seen[e.name] = true; u[#u + 1] = e end end
+    return u
+  end
+  local function names(list, from)
+    for k, e in ipairs(list) do
+      if k > Card.DUNGEON_HELP_MAX then add(string.format("  +%d more", #list - Card.DUNGEON_HELP_MAX), C.dim, true); break end
+      add("  " .. e.name .. ((from and e.from) and ("|cff8e99ad - " .. e.from .. "|r") or ""), C.text, true)
+    end
+  end
+  local inside, missed = uniq(st.inside), uniq(st.missed)
+  if #st.quests == 0 then add("Nothing in your quest log is done in here.")
+  elseif #dg.over > 0 then add("Also to do in here:", C.gold); names(dg.over) end
+  if #dg.ready > 0 then add("Done - hand in outside:", C.good); names(dg.ready) end
+  if #inside > 0 then add(plural(#inside, "quest") .. " to pick up in here:", C.gold); names(inside) end
+  if #missed > 0 then add(plural(#missed, "quest") .. " here you never picked up:", C.dim); names(missed, true) end
+  if #out == 1 and #st.quests == 0 then add("No other quests for here at your level.", C.dim) end
+  return out
+end
+function Card.DungeonHelp(owner)
+  local dg = f and f.cur and f.cur.dungeon
+  GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMLEFT")
+  GameTooltip:SetText(dg and dg.name or "Dungeon", C.gold[1], C.gold[2], C.gold[3])
+  for _, l in ipairs(Card.DungeonLines()) do local c = l[2]; GameTooltip:AddLine(l[1], c[1], c[2], c[3], not l[3]) end
+  GameTooltip:Show()
+end
+-- a step of work inside the dungeon you're in (the rows under the card in there): a quest of this dungeon picked up
+-- inside, not yet in your log (the ones in your log are the card's bars already)
+function Card.InInstance(j)
+  local dg = f and f.cur and f.cur.dungeon
+  local s = j and steps()[j]
+  if not (dg and s and s.q and s.k == "accept") then return false end
+  return dg.inside[s.q] == true and not ns.State.OnQuest(s.q)
 end
 
 -- the Later button's tooltip: the trip by its name (a dungeon's as the side trips window has it)
@@ -483,7 +518,11 @@ fillCard = function()
     local sub = {}
     if l1.zone then sub[#sub + 1] = l1.zone end
     if l1.npc then sub[#sub + 1] = (l1.how == "fly" and l1.from) and ("from " .. l1.from .. " (" .. l1.npc .. ")") or (l1.npc .. ", flight master") end
-    if #sub > 0 then detail = "|cff8e99ad" .. table.concat(sub, " - ") .. "|r" .. (detail and ("\n" .. detail) or "") end
+    -- (two lines then, one each: a long goal drops its zone - Card.TripGoal's short form; wrapped, it made three)
+    if #sub > 0 then
+      if detail and #detail > Card.GOAL_SHORT then detail = Card.TripGoal(s, headLegs, head, true) end
+      detail = "|cff8e99ad" .. table.concat(sub, " - ") .. "|r" .. (detail and ("\n" .. detail) or "")
+    end
   end
   look(kind.color, kind.icon, kind)
   local status = ns.Engine.Status(i)
@@ -733,7 +772,6 @@ layoutCard = function()
   local up = cur.six and {} or Card.NextRows(shownI, base, 8)
   local grouped = {}; for _, j in ipairs(ns.Engine.Group(ns.Engine.Shown() or 0)) do grouped[j] = true end
   local rows = {}
-  if cur.dungeon and ns.Engine.Shown() then rows[1] = ns.Engine.Shown() end -- the plan's step, for when you're out again
   -- a trip of several legs: the legs after the one on the card come first, one row each - you land, and the next one
   -- moves up to the card. Not a numbered list on the card itself: the headline stays the leg you're on
   local nShow = ns.db.showNext or 3
@@ -744,7 +782,8 @@ layoutCard = function()
     end
   end
   local cap = math.min(#f.rows, nShow + #rows)
-  for _, j in ipairs(up) do if not grouped[j] and #rows < cap then rows[#rows + 1] = j end end
+  -- (inside a dungeon: only work in there - Card.InInstance; the plan's steps out in the world come back as you walk out)
+  for _, j in ipairs(up) do if not grouped[j] and #rows < cap and (not cur.dungeon or Card.InInstance(j)) then rows[#rows + 1] = j end end
   for k, r in ipairs(f.rows) do
     local i = rows[k]
     if type(i) == "table" then
