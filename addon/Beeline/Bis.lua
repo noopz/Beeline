@@ -74,6 +74,28 @@ function Bis.Sources()
 end
 -- has a gear addon of the kind the install line is for (a list or Forever Leveling BiS): no line then
 function Bis.HasList() local s = Bis.Sources(); return s.list ~= nil or s.gain == "Forever Leveling BiS" end
+
+-- The gate: gear upgrades at 60 are experimental, off until you turn them on (ns.db.gearUpgrades: the options, or the
+-- Level 60 window's quiet link), and only while a BiS addon is loaded - a curated list is what they stand on; Pawn,
+-- LootOptimizer Forever and Beeline's weights only add to it. Off: no gear anywhere at 60 (Endgame.lua: no gear part, no
+-- upgrade icons, no Gear chip). Without a BiS addon the switch doesn't turn on: it says which to install (Bis.GUIDE).
+Bis.GUIDE = "Install BiS-Tooltip or Forever Leveling BiS to see which dungeons drop your best-in-slot gear."
+-- the BiS addon loaded now, by its name, or nil
+function Bis.ListAddon()
+  if flb() then return "Forever Leveling BiS" end
+  if bistip() then return "BiS-Tooltip" end
+  return nil
+end
+-- are gear upgrades on? (the setting, and a BiS addon there)
+function Bis.On() return (ns.db and ns.db.gearUpgrades == true and Bis.ListAddon() ~= nil) and true or false end
+-- turn them on or off -> true, or false and the line saying what to install (on without a BiS addon: stays off)
+function Bis.SetOn(on)
+  if on and not Bis.ListAddon() then return false, Bis.GUIDE end
+  ns.db.gearUpgrades = on and true or false
+  Bis.Forget()
+  ns.Fire("FR_SETTINGS", "gearUpgrades")
+  return true
+end
 -- how upgrades are judged now, in words for the "?": Forever Leveling BiS, your Pawn scales, or Beeline's weights
 function Bis.Method()
   local s = Bis.Sources()
@@ -246,7 +268,8 @@ function Bis.Details(r, quests)
   return table.concat(L, "\n")
 end
 -- (the Level 60 window's help list: the gear addons, when none of their kind is there)
+-- (gear = true: listed only while gear upgrades are on - off, the window's gear link says what to install)
 ns.Ext.Help({ key = "FLB", name = "Forever Leveling BiS", order = 2, has = function() return Bis.HasList() end,
-  what = "best-in-slot upgrade picks" })
+  what = "best-in-slot upgrade picks", gear = true })
 ns.Ext.Help({ key = "Pawn", name = "Pawn", order = 5, has = function() return Bis.Sources().gain ~= nil end,
-  what = "your own stat scales judge upgrades" })
+  what = "your own stat scales judge upgrades", gear = true })

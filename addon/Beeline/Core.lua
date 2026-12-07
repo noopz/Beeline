@@ -26,6 +26,8 @@ ns.DEFAULTS = {
   trails = true,         -- record where you walk in the capital cities (improves city paths)
   locked = false,
   rewardHint = true,     -- highlight the best quest reward
+  gearUpgrades = false,  -- Level 60: dungeon drops that beat what you wear (experimental; needs a BiS addon: Bis.On)
+
   combatFade = false,    -- fade the card while in combat
   smartNext = true,      -- the live solver picks what to do next from where you are (Next.lua); off: the plan order
   questDifficulty = "normal", -- "easier": quests with fights more than a level above you wait until you reach them (Engine.EasierHeld)

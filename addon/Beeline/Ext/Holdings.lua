@@ -129,4 +129,4 @@ local WORDS = { bags = "in your bags", bank = "in your bank", mail = "in your ma
 function H.Words(where) return WORDS[where] or ("on " .. tostring(where)) end
 
 Ext.Help({ key = H.LOF, name = "LootOptimizer Forever", order = 3, has = function() return H.Source() == H.LOF end,
-  what = "skips upgrades you already own; its stat weights" })
+  what = "skips upgrades you already own; its stat weights", gear = true })

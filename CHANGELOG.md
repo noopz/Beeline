@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.19.1 - 2026-12-06
+- Level 60: gear upgrades are now an experimental option, off by default. They were picking upgrades badly, for example a healer's cloak for a warlock, or low-level trinkets. With the option off, the plan ranks on keys, attunements, class chains, fun rewards, your log and distance, and shows no upgrade icons or counts.
+- To try them, go to Options > Card > Extras > "Gear upgrades (experimental)", or use the link under the Level 60 list. They need BiS-Tooltip or Forever Leveling BiS installed. If neither is installed, Beeline tells you which to get.
+
 ## 3.19.0 - 2026-12-06
 - Level 60, redesigned: the card recommends one thing to do, like it does while you level. For example "Run Blackrock Depths", with what it pays and the items it drops for you. Hover an icon for the game's tooltip and compare. Go takes you there. Something else shows the next pick. The pick stays until it's done or you skip it. If you still have quests worth finishing in your log, those come first.
 - Level 60: one ranked list replaces the four tabs. It's sorted by what's best for you: keys, attunements, class chains, your gear upgrades and how far away it is. Filter by Keys, Attunements, Class, Gear or Fun.

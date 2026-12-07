@@ -46,8 +46,18 @@ Endgame.ICONS = 6       -- payout icons on a candidate at most
 Endgame.UP_ICONS = 4    -- of them, upgrades at most
 Endgame.FILTERS = {
   { key = "all", label = "All" }, { key = "key", label = "Keys" }, { key = "attune", label = "Attunements" },
-  { key = "class", label = "Class" }, { key = "gear", label = "Gear" }, { key = "fun", label = "Fun" },
+  { key = "class", label = "Class" }, { key = "gear", label = "Gear", gear = true }, { key = "fun", label = "Fun" },
 }
+-- Gear upgrades are experimental, behind a gate (Bis.On: the setting, and a BiS addon loaded). Off: no gear part, no
+-- upgrade icons, no Gear chip, no "an upgrade" from your log - the plan ranks on keys, attunements, class chains, fun,
+-- your log and distance.
+function Endgame.GearOn() return (ns.Bis and ns.Bis.On and ns.Bis.On()) and true or false end
+-- the filter chips there are now (the Gear chip only with gear upgrades on)
+function Endgame.Filters()
+  local out = {}
+  for _, f in ipairs(Endgame.FILTERS) do if not f.gear or Endgame.GearOn() then out[#out + 1] = f end end
+  return out
+end
 Endgame.SOURCE = { journal = "DungeonJournal", legacy = "Legacy Forever", books = "Forever Books", prices = "Auctionator" }
 
 local function call(fn, ...) if type(fn) ~= "function" then return nil end local r = { pcall(fn, ...) }; if not r[1] then return nil end return unpack(r, 2) end
@@ -189,7 +199,7 @@ end
 --      rewards = Bis's list, pending } - gains as shares of your whole gear (Endgame.Share)
 function Endgame.Gear(r, quests)
   local out = { ev = 0, best = 0, reliable = 0, n = 0, up = {}, rewards = {}, pending = 0 }
-  if not (ns.Bis and r and r.dungeonName) then return out end
+  if not (Endgame.GearOn() and r and r.dungeonName) then return out end
   local d = ns.Bis.Dungeon(r, quests)
   out.up, out.rewards, out.pending, out.n, out.owned, out.journal = d.up, d.rewards, d.pending, #d.up, d.owned or {}, d.journal or 0
   -- each upgrade's chance: one of its boss's items (the fewest a dropper of it has); trash loot: one of all of it
@@ -378,7 +388,7 @@ local function chainCandidate(r, at)
   for _, it in ipairs(chainItems(r)) do c.items[#c.items + 1] = it end
   -- (its quests' rewards that beat what you wear: certain, in full)
   local rel, ups = 0, 0
-  if ns.Bis then
+  if Endgame.GearOn() then
     for q in pairs(ns.QuestIds(r)) do
       if q > 0 and not done(q) then
         for _, id in ipairs(ids((ns.SIXTY_QUEST_ITEMS or {})[q])) do
@@ -407,7 +417,9 @@ local function finishCandidate(at)
   if n == 0 then return nil end
   local c = { key = "finish", kind = "finish", name = "Finish what's left", parts = {}, items = {}, tags = {} }
   local good, seen = {}, {}
-  for _, it in ipairs(b.route) do for _, g in ipairs(it.good or {}) do if not seen[g] then seen[g] = true; good[#good + 1] = g end end end
+  -- (a reward that beats what you wear only with gear upgrades on)
+  local gearOn = Endgame.GearOn()
+  for _, it in ipairs(b.route) do for _, g in ipairs(it.good or {}) do if not seen[g] and (gearOn or g ~= "an upgrade") then seen[g] = true; good[#good + 1] = g end end end
   c.parts[#c.parts + 1] = { kind = "log", pts = Endgame.W.logBase, text = "in your log", why = "already in your log: loose ends first" }
   c.parts[#c.parts + 1] = { kind = "quests", pts = Endgame.W.log * n, text = plural(n, "quest"), why = plural(n, "quest") .. " worth finishing" }
   for _, g in ipairs(good) do
@@ -489,6 +501,9 @@ ns.On("FR_GEAR_INFO", function()
   gearDue = true
   C_Timer.After(0.5, function() gearDue = false; Endgame.Forget(); ns.Fire("FR_ENDGAME") end)
 end)
+-- (gear upgrades turned on or off: the plan is ranked again)
+ns.On("FR_SETTINGS", function(key) if key == "gearUpgrades" then Endgame.Forget(); ns.Fire("FR_ENDGAME") end end)
+
 
 local memo, memoGen, memoHub, memoRoutes, memoLog, memoExt
 -- (the other addons' answers moving: Legacy Forever's progress, Auctionator's prices, a book found)
@@ -526,7 +541,7 @@ end
 -- the candidates a filter chip shows (all: every one)
 function Endgame.Filter(key, list)
   list = list or Endgame.Ranked()
-  if not key or key == "all" then return list end
+  if not key or key == "all" or (key == "gear" and not Endgame.GearOn()) then return list end
   local out = {}
   for _, c in ipairs(list) do if c.tags[key] then out[#out + 1] = c end end
   return out
@@ -849,8 +864,11 @@ function Endgame.Sources(c)
   end
   return out
 end
+Endgame.HOW = "How it's ranked: unlocks (a key, attunement or class step) + gear (the average gain over each boss's loot plus the best drop; quest rewards in full) + quests worth doing - distance. The card keeps its pick until it's done, can't be done, or you ask for something else."
+Endgame.HOW_NO_GEAR = "How it's ranked: unlocks (a key, attunement or class step) + quests worth doing - distance. The card keeps its pick until it's done, can't be done, or you ask for something else."
 -- -> { { text, color key } } (a Style.C token: "good", "bad", "sub", "dim")
 function Endgame.Explain(c)
+
   local L = {}
   if not c then return { { "Nothing left worth a trip: every key, attunement and chain in your plan is done.", "sub" } } end
   for _, p in ipairs(c.parts) do
@@ -858,11 +876,12 @@ function Endgame.Explain(c)
   end
   L[#L + 1] = { "= " .. math.floor(c.score + 0.5), "text" }
   if c.detail then L[#L + 1] = { c.detail, "sub" } end
-  if c.gear and c.gear.n > 0 and ns.Bis then
+  if c.gear and c.gear.n > 0 and Endgame.GearOn() then
     L[#L + 1] = { "Upgrades " .. ns.Bis.Method() .. ".", "dim" }
   end
   -- (where the facts came from: the other addons that gave them)
   for _, s in ipairs(Endgame.Sources(c)) do L[#L + 1] = { s, "dim" } end
-  L[#L + 1] = { "How it's ranked: unlocks (a key, attunement or class step) + gear (the average gain over each boss's loot plus the best drop; quest rewards in full) + quests worth doing - distance. The card keeps its pick until it's done, can't be done, or you ask for something else.", "dim" }
+  L[#L + 1] = { Endgame.GearOn() and Endgame.HOW or Endgame.HOW_NO_GEAR, "dim" }
+
   return L
 end

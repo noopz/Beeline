@@ -56,11 +56,13 @@ end
 local help = {}
 function Ext.Help(e) help[#help + 1] = e; table.sort(help, function(a, b) return (a.order or 99) < (b.order or 99) end) end
 function Ext.HelpList() return help end
--- the ones missing (or switched off), best first
+-- the ones missing (or switched off), best first; a gear one (e.gear) only while gear upgrades are on (Bis.On)
 function Ext.Missing()
   local out = {}
+  local gear = ns.Bis and ns.Bis.On() or false
   for _, e in ipairs(help) do
     local ok, has = pcall(e.has)
+    if e.gear and not gear then ok, has = true, true end
     if not (ok and has) then out[#out + 1] = e end
   end
   return out

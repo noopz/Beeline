@@ -173,6 +173,21 @@ local function drawList()
   end
   for k, c in ipairs(list) do yc = yc + drawRow(k, c, yc, mineKey) + 6 end
   for k = #list + 1, #rows do rows[k]:Hide() end
+  -- (gear upgrades, experimental: one quiet link - on or off; turned on without a BiS addon it stays off and says which
+  -- to install)
+  if ns.Bis then
+    local gl = host.gear
+    local on = ns.Bis.On()
+    gl.label:SetText(on and "Gear upgrades: on (experimental) - turn off" or "Gear upgrades: off - try it (experimental)")
+    gl.label:SetWidth(0); gl:SetWidth(math.ceil(gl.label:GetStringWidth() or 0) + 12)
+    gl:ClearAllPoints(); gl:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -(yc + 2)); gl:Show()
+    yc = yc + 20
+    if Plan60.gearWhy and not on then
+      local fs = text(10, C.sub); fs:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -yc)
+      fs:SetText(ns.Dungeons.FitLine(fs, Plan60.gearWhy, W - 18))
+      yc = yc + 16
+    end
+  end
   -- (the addons that would add to this window and aren't there: one quiet link, the list on click - never on the card)
   local missing = (ns.Ext and (Plan60.filter == "all" or Plan60.filter == "gear" or Plan60.filter == "fun")) and ns.Ext.Missing() or {}
   local hl = host.help
@@ -554,6 +569,14 @@ local function build(p)
     "Addons that would add to this window. Beeline works fully without them.", C.dim, 10)
   host.help.label:ClearAllPoints(); host.help.label:SetPoint("LEFT", 6, 0); host.help.label:SetJustifyH("LEFT")
   host.help:Hide()
+  -- (gear upgrades on or off: Bis.SetOn; without a BiS addon its line says which to install)
+  host.gear = Style.Button(host, "", 200, 18, function()
+    local ok, why = ns.Bis.SetOn(not ns.Bis.On())
+    Plan60.gearWhy = (not ok) and why or nil
+    Plan60.Redraw(false)
+  end, "Dungeon drops that beat what you wear, from your BiS list. Experimental.", C.dim, 10)
+  host.gear.label:ClearAllPoints(); host.gear.label:SetPoint("LEFT", 6, 0); host.gear.label:SetJustifyH("LEFT")
+  host.gear:Hide()
   host.back = Style.Button(host, "< Back", 64, 22, function() Plan60.sheet = nil; Plan60.Redraw(true) end, nil, C.sub, 11)
   host.sheetGo = Style.Button(host, "Go", 46, 22, function(self) if self.cand then Plan60.Go(self.cand) end end, nil, C.good, 12)
   host.back:Hide(); host.sheetGo:Hide()
@@ -578,18 +601,29 @@ function Plan60.Chips() return chips end
 function Plan60.Redraw(top)
   if not (host and Plan60.Shown()) then return end
   texts.reset(); icons.reset(); dots.reset(); lines.reset(); hits.reset(); host.chains:Hide(); host.moreBosses:Hide(); host.allSteps:Hide()
-  host.back:Hide(); host.sheetGo:Hide(); host.empty:Hide(); host.help:Hide()
+  host.back:Hide(); host.sheetGo:Hide(); host.empty:Hide(); host.help:Hide(); host.gear:Hide()
   local c = Plan60.sheet and ns.Endgame.Find(Plan60.sheet)
   if Plan60.sheet and not c then Plan60.sheet = nil end
-  for key, b in pairs(chips) do Style.PaintChip(b, key == Plan60.filter); b:SetShown(c == nil) end
+  -- (the chips there are now: the Gear chip only with gear upgrades on - a chip gone that was on: All)
+  local gearOn = ns.Endgame.GearOn()
+  if Plan60.filter == "gear" and not gearOn then Plan60.filter = "all" end
+  for _, b in pairs(chips) do b:Hide() end
+  local x = 0
+  for _, fl in ipairs(ns.Endgame.Filters()) do
+    local b = chips[fl.key]
+    Style.PaintChip(b, fl.key == Plan60.filter); b:SetShown(c == nil)
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", host, "TOPLEFT", x, 0)
+    x = x + b:GetWidth() + 5
+  end
   local h
   if c then
     for _, r in ipairs(rows) do r:Hide() end
-    ns.Window.SetIntro((c.kind == "run" and "Before, inside and after the run: your quests and your upgrades there.") or (c.legacy and "Legacy challenges you can move on here.")
+    ns.Window.SetIntro((c.kind == "run" and (gearOn and "Before, inside and after the run: your quests and your upgrades there." or "Before, inside and after the run: your quests there.")) or (c.legacy and "Legacy challenges you can move on here.")
       or (c.books and "Forever's library books you haven't found yet.") or "Its steps, the one you're on named and where it is.")
     h = drawSheet(c)
   else
-    ns.Window.SetIntro("Best first, from your gear, keys and chains. Hover an icon for the item.")
+    ns.Window.SetIntro(gearOn and "Best first, from your gear, keys and chains. Hover an icon for the item." or "Best first, from your keys, chains and quests. Hover an icon for the item.")
+
     h = drawList()
   end
   host:SetHeight(math.max(h, 1)); panel.content:SetHeight(math.max(h, 1))
