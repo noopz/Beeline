@@ -260,30 +260,8 @@ function BUILD.card(p)
   header(p, "Extras")
   toggle(p, "Best quest reward", "rewardHint", "Marks the reward that's best for you.")
   toggle(p, "Fade in combat", "combatFade")
-  Options.GearToggle(p)
   p.example = true
 end
-
--- Level 60's gear upgrades (experimental: Bis.On): on only with a BiS addon loaded; without one the switch stays off and
--- the line under it says which to install
-Options.GEAR_TIP = "Level 60: dungeon drops that beat what you wear, from your BiS list. Experimental. Needs BiS-Tooltip or Forever Leveling BiS."
-function Options.GearToggle(p)
-  local b = toggle(p, "Gear upgrades (experimental)", "gearUpgrades", Options.GEAR_TIP)
-  local why = Style.Text(p, 10, C.dim); why:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 32, 0); why:SetWidth(PAGE_W - 32); why:SetJustifyH("LEFT"); why:Hide()
-  b.why = why
-  b:SetScript("OnClick", function()
-    local ok, line = ns.Bis.SetOn(not ns.Bis.On())
-    why:SetText(line or ""); why:SetShown(not ok)
-    b.sync()
-  end)
-  -- (the box shows what is in effect: on only with a BiS addon there)
-  local sync = b.sync
-  b.sync = function() local saved = ns.db.gearUpgrades; ns.db.gearUpgrades = ns.Bis.On(); sync(); ns.db.gearUpgrades = saved end
-  b:SetScript("OnShow", b.sync)
-  p.y = p.y + 14
-  return b
-end
-
 
 function BUILD.auto(p)
   header(p, "Quests")

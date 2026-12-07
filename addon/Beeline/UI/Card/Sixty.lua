@@ -134,7 +134,7 @@ function Card.FillPick(title, detail, look)
   for k = 1, n do
     local it = c.items[k]
     local b = icon(k)
-    Style.SetItemIcon(b, it.id, it.kind == "up")
+    Style.SetItemIcon(b, it.id)
     want(b, true)
   end
   for k = n + 1, #(cur.pickIcons or {}) do want(cur.pickIcons[k], false) end

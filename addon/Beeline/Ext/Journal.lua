@@ -1,12 +1,12 @@
--- DungeonJournal (the ForeverDungeonJournal addon), when it is there: a dungeon's bosses in kill order and each boss's
--- loot, for the run sheets (Endgame.RunSheet) and the gear (Bis.Dungeon: drops QuestieDB lacks, Magister's Mantle from
--- Ras Frostwhisper). Read live from its namespace (it puts it in the global ForeverDungeonJournal_NS): .DB[dungeon] =
--- { bosses = { { name, npcID, loot = { { itemID, ... } }, trash } } } in the journal's order, .ORDER (its dungeons, in
--- order), .LocalizeBossName (its boss names in your language). Nothing copied: asked when a sheet or the gear needs it,
--- kept for the session (its data is static).
+-- DungeonJournal (the ForeverDungeonJournal addon), when it is there: a dungeon's bosses in kill order, for the run
+-- sheets (Endgame.RunSheet). Read live from its namespace (it puts it in the global ForeverDungeonJournal_NS):
+-- .DB[dungeon] = { bosses = { { name, npcID, trash } } } in the journal's order, .ORDER (its dungeons, in order),
+-- .LocalizeBossName (its boss names in your language). Nothing copied: asked when a sheet needs it, kept for the session
+-- (its data is static).
 -- Which of its dungeons are ours: the ones whose bosses stand in ours (SixtyRuns.lua's creatures, by NPC id - a wing,
--- "Dire Maul: East", is part of our "Dire Maul"); one with no boss of ours, by its own key.
--- Without it: our data (QuestieDB), no kill order.
+-- "Dire Maul: East", is part of our "Dire Maul"); one with no boss of ours by its key: our name, a wing of it
+-- ("Scarlet Monastery: Armory"), or our name without its "The " ("Shaper's Terrace").
+-- Without it: our data (QuestieDB), no kill order; the Level 60 window says so in one quiet line (J.HINT).
 local _, ns = ...
 local Ext = ns.Ext
 local J = {}
@@ -14,6 +14,7 @@ ns.Journal = J
 
 J.ADDON = "ForeverDungeonJournal"
 J.SOURCE = "DungeonJournal"
+J.HINT = "Get DungeonJournal for each dungeon's kill order on its run sheet."
 local KEY = "DungeonJournal"
 
 -- its namespace, checked: nil when it isn't there or isn't what we read
@@ -44,8 +45,15 @@ local function bossName(F, name)
   return name
 end
 
--- dungeon dname's bosses as the journal has them -> { { npc (or nil), name, items = { id... }, order }, trash = { id... },
--- wings = { its keys } }, or nil (not there, or no dungeon of its is ours). Kept for the session.
+-- is its dungeon key ours, by name? (dname, a wing of it, either without "The ")
+local function bare(x) return (x:gsub("^The ", "")) end
+function J.Named(key, dname)
+  if type(key) ~= "string" or type(dname) ~= "string" then return false end
+  local k, d = bare(key), bare(dname)
+  return k == d or k:sub(1, #d + 1) == d .. ":"
+end
+-- dungeon dname's bosses as the journal has them -> { bosses = { { npc (or nil), name, order } }, wings = { its keys } },
+-- or nil (not there, or no dungeon of its is ours). Kept for the session.
 local cache = {}
 function J.Dungeon(dname)
   if not dname then return nil end
@@ -56,28 +64,19 @@ function J.Dungeon(dname)
   local ours = {}
   for _, e in ipairs((ns.SIXTY_BOSSES or {})[dname] or {}) do if e.npc then ours[e.npc] = true end end
   local ok, out = pcall(function()
-    local res = { bosses = {}, trash = {}, wings = {} }
-    local seenItem = {}
+    local res = { bosses = {}, wings = {} }
     for _, key in ipairs(order(F, db)) do
       local d = db[key]
       local bosses = d.bosses
-      local mine = key == dname
+      local mine = J.Named(key, dname)
       if not mine and type(bosses) == "table" then
         for _, b in ipairs(bosses) do if type(b) == "table" and b.npcID and ours[tonumber(b.npcID)] then mine = true; break end end
       end
       if mine and type(bosses) == "table" then
         res.wings[#res.wings + 1] = key
         for _, b in ipairs(bosses) do
-          if type(b) == "table" and type(b.name) == "string" and not b.recipeTab then
-            local items = {}
-            for _, it in ipairs(type(b.loot) == "table" and b.loot or {}) do
-              local id = type(it) == "table" and tonumber(it[1])
-              if id then items[#items + 1] = id end
-            end
-            if b.trash then for _, id in ipairs(items) do if not seenItem[id] then seenItem[id] = true; res.trash[#res.trash + 1] = id end end
-            else
-              res.bosses[#res.bosses + 1] = { npc = tonumber(b.npcID), name = bossName(F, b.name), items = items, order = #res.bosses + 1 }
-            end
+          if type(b) == "table" and type(b.name) == "string" and not b.recipeTab and not b.trash then
+            res.bosses[#res.bosses + 1] = { npc = tonumber(b.npcID), name = bossName(F, b.name), order = #res.bosses + 1 }
           end
         end
       end
@@ -89,16 +88,4 @@ function J.Dungeon(dname)
   cache[dname] = out
   return out
 end
--- every item it has dropping in dname (bosses and trash) -> { id... } (empty without it)
-function J.Items(dname)
-  local d = J.Dungeon(dname)
-  if not d then return {} end
-  local out, seen = {}, {}
-  for _, b in ipairs(d.bosses) do for _, id in ipairs(b.items) do if not seen[id] then seen[id] = true; out[#out + 1] = id end end end
-  for _, id in ipairs(d.trash) do if not seen[id] then seen[id] = true; out[#out + 1] = id end end
-  return out
-end
 function J.Forget() cache = {} end -- (tests)
-
-Ext.Help({ key = KEY, name = "DungeonJournal", order = 1, has = J.Has,
-  what = "kill order and every boss's loot" })

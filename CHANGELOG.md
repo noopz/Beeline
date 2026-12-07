@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.20.0 - 2026-12-06
+- Beeline is about leveling, dungeons and attunements. Gear upgrades are gone, including the experimental option from 3.19.1, along with the Legacy Forever, Forever Books, Auctionator and LootOptimizer/Syndicator extras. If you want gear advice, BiS-Tooltip and LootOptimizer Forever still do that well.
+- Level 60: the list's filters are All, Keys, Attunements, Class and Fun. Fun now lists only pets, mounts and mount-speed items, and toys, for example Carrot on a Stick, Smolderweb Carrier and the Replica Rod. Plain stat trinkets and low-level gear no longer show.
+- Level 60: with DungeonJournal installed, run sheets list bosses in kill order, wings included, for example Dire Maul. Without it, one quiet line under the list suggests it.
+
 ## 3.19.1 - 2026-12-06
 - Level 60: gear upgrades are now an experimental option, off by default. They were picking upgrades badly, for example a healer's cloak for a warlock, or low-level trinkets. With the option off, the plan ranks on keys, attunements, class chains, fun rewards, your log and distance, and shows no upgrade icons or counts.
 - To try them, go to Options > Card > Extras > "Gear upgrades (experimental)", or use the link under the Level 60 list. They need BiS-Tooltip or Forever Leveling BiS installed. If neither is installed, Beeline tells you which to get.

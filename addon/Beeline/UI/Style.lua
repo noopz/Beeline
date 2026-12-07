@@ -209,16 +209,15 @@ function Style.ItemTip(owner, id)
   if GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
 end
 -- an item icon (Style.ItemIcon) on item id: the game's icon (a question mark until it has the item), its quality's edge,
--- the green arrow when up (an upgrade for you), and its tooltip on hover
+-- and its tooltip on hover
 local function iconEnter(self) Style.ItemTip(self, self.itemID); if self.onEnter then self.onEnter(self) end end
 local function iconLeave(self) GameTooltip:Hide(); if self.onLeave then self.onLeave(self) end end
-function Style.SetItemIcon(b, id, up)
+function Style.SetItemIcon(b, id)
   b.itemID = id
   b.icon:SetTexture((id and ns.GetItemIcon and ns.GetItemIcon(id)) or 134400)
   local q
   if id and ns.GetItemInfo then local ok, _, _, quality = pcall(ns.GetItemInfo, id); if ok then q = quality end end
   Style.PaintItemIcon(b, q)
-  b.up:SetShown(up and true or false); if b.upBg then b.upBg:SetShown(up and true or false) end
   if not b.tipSet then b:SetScript("OnEnter", iconEnter); b:SetScript("OnLeave", iconLeave); b.tipSet = true end
 end
 

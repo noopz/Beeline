@@ -1,15 +1,13 @@
 -- The Level 60 window: one ranked plan in place of the four side trips views (at 60 only; below 60 they stay as they
--- are). Every candidate Endgame.lua finds, best first, with filter chips (All, Keys, Attunements, Class, Gear, Fun).
+-- are). Every candidate Endgame.lua finds, best first, with filter chips (All, Keys, Attunements, Class, Fun).
 -- A row: its kind's badge, its name, one reason (the strongest), what it pays (the game's item icons, the game's tooltip
 -- with the compare tooltip on hover) or, for a chain, its step track (a dot a quest, the current one named and where it
 -- is), "?" (why, part by part) and Go. No counts of quests on a row; no time anywhere.
 -- A row's click opens its sheet in the same panel: a dungeon's run sheet (Before: the pick-ups and what they need, by
--- place; Inside: by boss, your quests there and your upgrades there - in kill order with DungeonJournal, else not; After:
--- the hand-ins), a chain's steps, a Legacy zone's steps (Legacy Forever), the zones with books left (Forever Books).
--- Back returns to the list. Under the list, a quiet "?" link: the addons that would add to this window and aren't there
--- (Ext.Missing), one line each with what they add - open on click.
--- Cost: drawn when shown (Endgame.Ranked is worked out once per change); redrawn when the plan changes (FR_ENDGAME), your
--- gear changes or an item the game hadn't arrives - once for a burst.
+-- place; Inside: by boss, your quests there - in kill order with DungeonJournal, else not; After: the hand-ins), a
+-- chain's steps. Back returns to the list. Under the list, without DungeonJournal, one quiet line: what it would add.
+-- Cost: drawn when shown (Endgame.Ranked is worked out once per change); redrawn when the plan changes (FR_ENDGAME) -
+-- once for a burst.
 local _, ns = ...
 local Style = ns.Style
 local C = Style.C
@@ -142,7 +140,7 @@ local function drawRow(k, c, yc, mineKey)
     -- (the chain's own payout, the key or amulet, at the end of its line)
     for n = 1, math.min(#c.items, 2) do
       local b = rowIcon(r, n); b:Show()
-      Style.SetItemIcon(b, c.items[n].id, c.items[n].kind == "up")
+      Style.SetItemIcon(b, c.items[n].id)
       b:ClearAllPoints(); b:SetPoint("TOPRIGHT", r, "TOPRIGHT", -12 - (n - 1) * (ICON + 6), -(y - 4))
     end
     y = y + 14
@@ -150,7 +148,7 @@ local function drawRow(k, c, yc, mineKey)
     y = y + 6
     for n = 1, math.min(#c.items, ns.Endgame.ICONS) do
       local b = rowIcon(r, n); b:Show()
-      Style.SetItemIcon(b, c.items[n].id, c.items[n].kind == "up")
+      Style.SetItemIcon(b, c.items[n].id)
       b:ClearAllPoints(); b:SetPoint("TOPLEFT", r, "TOPLEFT", 52 + (n - 1) * (ICON + 5), -y)
     end
     y = y + ICON
@@ -173,41 +171,11 @@ local function drawList()
   end
   for k, c in ipairs(list) do yc = yc + drawRow(k, c, yc, mineKey) + 6 end
   for k = #list + 1, #rows do rows[k]:Hide() end
-  -- (gear upgrades, experimental: one quiet link - on or off; turned on without a BiS addon it stays off and says which
-  -- to install)
-  if ns.Bis then
-    local gl = host.gear
-    local on = ns.Bis.On()
-    gl.label:SetText(on and "Gear upgrades: on (experimental) - turn off" or "Gear upgrades: off - try it (experimental)")
-    gl.label:SetWidth(0); gl:SetWidth(math.ceil(gl.label:GetStringWidth() or 0) + 12)
-    gl:ClearAllPoints(); gl:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -(yc + 2)); gl:Show()
-    yc = yc + 20
-    if Plan60.gearWhy and not on then
-      local fs = text(10, C.sub); fs:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -yc)
-      fs:SetText(ns.Dungeons.FitLine(fs, Plan60.gearWhy, W - 18))
-      yc = yc + 16
-    end
-  end
-  -- (the addons that would add to this window and aren't there: one quiet link, the list on click - never on the card)
-  local missing = (ns.Ext and (Plan60.filter == "all" or Plan60.filter == "gear" or Plan60.filter == "fun")) and ns.Ext.Missing() or {}
-  local hl = host.help
-  hl:SetShown(#missing > 0)
-  if #missing > 0 then
-    hl:ClearAllPoints(); hl:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -(yc + 2)); hl:SetSize(W - 4, 18)
-    hl.label:SetText((Plan60.helpOpen and "- " or "?  ") .. "Better with other addons (" .. #missing .. ")")
-    hl.label:SetWidth(0); hl:SetWidth(math.ceil(hl.label:GetStringWidth() or 0) + 12)
-    yc = yc + 22
-    if Plan60.helpOpen then
-      -- (a line each: its name, what it adds)
-      for _, e in ipairs(missing) do
-        local fs = text(11, C.gold); fs:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -yc); fs:SetText(e.name)
-        local nw = math.ceil(fs:GetStringWidth() or 0) + 8
-        local wt = text(10, C.sub); wt:SetPoint("LEFT", fs, "RIGHT", 8, 0)
-        wt:SetText(ns.Dungeons.FitLine(wt, e.what, W - 18 - nw - 8))
-        yc = yc + 16
-      end
-      yc = yc + 4
-    end
+  -- (without DungeonJournal: one quiet line, what it would add - never on the card)
+  if ns.Journal and not ns.Journal.Has() then
+    local fs = text(10, C.dim); fs:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -(yc + 2))
+    fs:SetText(ns.Dungeons.FitLine(fs, ns.Journal.HINT, W - 4))
+    yc = yc + 18
   end
   return yc
 end
@@ -231,7 +199,7 @@ local function iconRow(list, y, x)
   for _, it in ipairs(list) do
     n = n + 1
     local b = icons.take(host); b:SetSize(ICON, ICON)
-    Style.SetItemIcon(b, it.id, it.up == true)
+    Style.SetItemIcon(b, it.id)
     b:ClearAllPoints(); b:SetPoint("TOPLEFT", host, "TOPLEFT", (x or 14) + (n - 1) * (ICON + 5), -y)
   end
   return n > 0 and (y + ICON + 6) or y
@@ -335,17 +303,16 @@ local function sheetHeader(c, y)
   if (s:GetText() or "") ~= "" then y = y + 18 end
   return y + 6
 end
-local ROW_NAME, ROW_GAP, BOSS_ICON = 20, 4, 18
+local ROW_NAME, ROW_GAP = 20, 4
 -- The run sheet, at a glance (about 14 lines before anything folded): what you need first (a line), Before (at most
 -- PLACE_MAX lines), Inside - the Plan60.BOSSES bosses with the most for you, a line each: its name, your quest there
--- (one; "+1" for more) and your upgrades as icons at the right; in kill order when DungeonJournal gives it; then "+N
+-- (one; "+1" for more); in kill order when DungeonJournal gives it; then "+N
 -- more bosses" (open on click) and "Anywhere inside" (one line, its quests on hover) -, After (at most PLACE_MAX lines)
 -- and the longer chains (one folded line). Where a fact came from is in the row's "?", not here.
 Plan60.BOSSES = 5
-Plan60.BOSS_ICONS = 6
--- (how much a boss has for you: a step of a side trip most, then a quest, then an upgrade)
+-- (how much a boss has for you: a step of a side trip most, then a quest)
 local function bossValue(b)
-  local v = #b.items * 2 + #b.quests * 3
+  local v = #b.quests * 3
   for _, q in ipairs(b.quests) do if q.step then v = v + 6 end end
   return v
 end
@@ -355,7 +322,7 @@ local function drawRun(c, y)
   for k, nd in ipairs(sh.needs) do
     if k > 1 then break end
     local b = nd.items[1] and icons.take(host)
-    if b then b:SetSize(16, 16); Style.SetItemIcon(b, nd.items[1].id, false); b:ClearAllPoints(); b:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -(y - 1)) end
+    if b then b:SetSize(16, 16); Style.SetItemIcon(b, nd.items[1].id); b:ClearAllPoints(); b:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -(y - 1)) end
     local x = b and 22 or 2
     local fs = text(11, C.gold); fs:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y)
     fs:SetText(ns.Dungeons.FitLine(fs, "First: " .. nd.name .. (#sh.needs > 1 and (" +" .. (#sh.needs - 1)) or "") .. Style.Hex(C.dim) .. "  next: |r" .. Style.Hex(C.text) .. nd.cur.name .. "|r"
@@ -366,7 +333,7 @@ local function drawRun(c, y)
   y = places(sh.before, y)
   y = head("Inside", y, (#sh.inside.bosses > 0 and sh.ordered) and "in kill order" or nil)
   local rest = sh.inside.rest
-  if #sh.inside.bosses == 0 and #rest.quests == 0 and #rest.items == 0 then y = plain("Nothing of yours in there.", y, 11, C.dim) end
+  if #sh.inside.bosses == 0 and #rest.quests == 0 then y = plain("Nothing of yours in there.", y, 11, C.dim) end
   -- (the bosses with the most for you, shown in their order: kill order, or the most first)
   local list = sh.inside.bosses
   local pick = {}
@@ -381,18 +348,6 @@ local function drawRun(c, y)
     for _, b in ipairs(list) do if keep[b] then pick[#pick + 1] = b end end
   end
   for _, b in ipairs(pick) do
-    local n = math.min(#b.items, Plan60.BOSS_ICONS)
-    local more = #b.items - n
-    local right = W - 4
-    for k = 1, n do
-      local ic = icons.take(host)
-      ic:SetSize(BOSS_ICON, BOSS_ICON)
-      Style.SetItemIcon(ic, b.items[k].id, true)
-      ic:ClearAllPoints(); ic:SetPoint("RIGHT", host, "TOPLEFT", right - (n - k) * (BOSS_ICON + 4), -(y + ROW_NAME / 2))
-    end
-    if more > 0 then
-      local m = text(10, C.dim); m:SetPoint("RIGHT", host, "TOPLEFT", right - n * (BOSS_ICON + 4) - 2, -(y + ROW_NAME / 2)); m:SetText("+" .. more)
-    end
     -- (a side trip's step there first - the payoff, in gold; else your quest there; more: "+1")
     local q
     for _, x in ipairs(b.quests) do if x.step then q = x; break end end
@@ -400,7 +355,7 @@ local function drawRun(c, y)
     local plus = #b.quests > 1 and (" +" .. (#b.quests - 1)) or ""
     local qs = q and (q.step and (Style.Hex(C.gold) .. "  " .. q.step .. " step" .. plus .. "|r") or (Style.Hex(C.dim) .. "  " .. q.name .. plus .. "|r")) or ""
     local fs = text(12, b.boss and C.text or C.sub); fs:SetPoint("LEFT", host, "TOPLEFT", 14, -(y + ROW_NAME / 2))
-    fs:SetText(ns.Dungeons.FitLine(fs, b.name .. qs, W - 24 - n * (BOSS_ICON + 4) - (more > 0 and 22 or 0)))
+    fs:SetText(ns.Dungeons.FitLine(fs, b.name .. qs, W - 24))
     y = y + ROW_NAME + ROW_GAP
   end
   -- (the rest of them: one line, open on click)
@@ -413,23 +368,14 @@ local function drawRun(c, y)
     y = y + 18
   end
   -- anywhere inside: one line, its quests on hover
-  if #rest.quests + #rest.items > 0 then
-    local n = math.min(#rest.items, 4)
-    for k = 1, n do
-      local ic = icons.take(host)
-      ic:SetSize(BOSS_ICON, BOSS_ICON)
-      Style.SetItemIcon(ic, rest.items[k].id, true)
-      ic:ClearAllPoints(); ic:SetPoint("RIGHT", host, "TOPLEFT", W - 4 - (n - k) * (BOSS_ICON + 4), -(y + ROW_NAME / 2))
-    end
+  if #rest.quests > 0 then
     local fs = text(12, C.sub); fs:SetPoint("LEFT", host, "TOPLEFT", 14, -(y + ROW_NAME / 2))
-    fs:SetText("Anywhere inside" .. (#rest.quests > 0 and (Style.Hex(C.dim) .. "  " .. plural(#rest.quests, "quest") .. "|r") or ""))
-    if #rest.quests > 0 then
-      local tip = { "Anywhere inside" }
-      for _, q in ipairs(rest.quests) do tip[#tip + 1] = q.name end
-      local h = hits.take(host)
-      h:ClearAllPoints(); h:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -y); h:SetSize(W - 24 - n * (BOSS_ICON + 4), ROW_NAME)
-      h.tip = tip
-    end
+    fs:SetText("Anywhere inside" .. Style.Hex(C.dim) .. "  " .. plural(#rest.quests, "quest") .. "|r")
+    local tip = { "Anywhere inside" }
+    for _, q in ipairs(rest.quests) do tip[#tip + 1] = q.name end
+    local h = hits.take(host)
+    h:ClearAllPoints(); h:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -y); h:SetSize(W - 24, ROW_NAME)
+    h.tip = tip
     y = y + ROW_NAME + ROW_GAP
   end
   y = y + 2
@@ -456,12 +402,8 @@ end
 Plan60.NEXT_STEPS = 2
 local function drawChain(c, y)
   local tr = c.track
-  -- (what it pays: its key or amulet, the quest rewards that beat what you wear)
-  if #c.items > 0 then
-    local list = {}
-    for _, it in ipairs(c.items) do list[#list + 1] = { id = it.id, up = it.kind == "up" } end
-    y = iconRow(list, y, 2) + 4
-  end
+  -- (what it pays: its key or amulet, a pet or a toy)
+  if #c.items > 0 then y = iconRow(c.items, y, 2) + 4 end
   if not tr then return y end
   y = head("Steps", y, tr.ndone .. " of " .. tr.total .. " done")
   track(host, tr, 16, y, W - 40)
@@ -494,43 +436,9 @@ local function drawChain(c, y)
   end
   return y
 end
--- a Legacy zone (Legacy Forever's targets there: the game's words for each step, its challenge, how far along)
-local function drawLegacy(c, y)
-  local z = c.legacy
-  y = head("To do here", y)
-  for _, t in ipairs(z.targets) do
-    local q, r = tonumber(t.quantity), tonumber(t.required)
-    local prog = (q and r and r > 1) and (Style.Hex(C.dim) .. "  " .. q .. "/" .. r .. "|r") or ""
-    local of = type(t.achievementName) == "string" and (Style.Hex(C.dim) .. "  " .. t.achievementName .. "|r") or ""
-    y = plain(Style.Hex(C.text) .. t.text .. "|r" .. prog .. of, y, 11, C.text, 14)
-  end
-  return y
-end
--- the books not found (Forever Books: the zones its map shows a book left in), at most Plan60.BOOK_ZONES lines
-Plan60.BOOK_ZONES = 4
-local function drawBooks(c, y)
-  local st = c.books
-  y = head("Where", y)
-  for k, z in ipairs(st.zones) do
-    if k == Plan60.BOOK_ZONES and #st.zones > Plan60.BOOK_ZONES then
-      local tip = {}
-      for i = k, #st.zones do tip[#tip + 1] = st.zones[i].name .. ": " .. plural(st.zones[i].pins, "place") end
-      local fs = text(11, C.dim); fs:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -y); fs:SetText("+" .. (#st.zones - k + 1) .. " more zones")
-      local h = hits.take(host); h:ClearAllPoints(); h:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -y); h:SetSize(W - 18, 15); h.tip = tip
-      y = y + 16
-      break
-    end
-    y = plain(Style.Hex(Style.ZoneColor(z.name)) .. (z.name or "?") .. "|r" .. Style.Hex(C.dim) .. "  " .. plural(z.pins, "place") .. "|r", y, 11, C.text, 14)
-  end
-  if #st.zones == 0 then y = plain("Its map pins are off: turn them on in HandyNotes to see where.", y, 11, C.dim, 14) end
-  return y
-end
 local function drawSheet(c)
   local y = sheetHeader(c, 0)
-  if c.kind == "run" then y = drawRun(c, y)
-  elseif c.legacy then y = drawLegacy(c, y)
-  elseif c.books then y = drawBooks(c, y)
-  else y = drawChain(c, y) end
+  if c.kind == "run" then y = drawRun(c, y) else y = drawChain(c, y) end
   return y + 8
 end
 
@@ -565,18 +473,6 @@ local function build(p)
     chips[key] = b
   end
   host.empty = Style.Text(host, 11, C.dim)
-  host.help = Style.Button(host, "", 200, 18, function() Plan60.helpOpen = not Plan60.helpOpen; Plan60.Redraw(false) end,
-    "Addons that would add to this window. Beeline works fully without them.", C.dim, 10)
-  host.help.label:ClearAllPoints(); host.help.label:SetPoint("LEFT", 6, 0); host.help.label:SetJustifyH("LEFT")
-  host.help:Hide()
-  -- (gear upgrades on or off: Bis.SetOn; without a BiS addon its line says which to install)
-  host.gear = Style.Button(host, "", 200, 18, function()
-    local ok, why = ns.Bis.SetOn(not ns.Bis.On())
-    Plan60.gearWhy = (not ok) and why or nil
-    Plan60.Redraw(false)
-  end, "Dungeon drops that beat what you wear, from your BiS list. Experimental.", C.dim, 10)
-  host.gear.label:ClearAllPoints(); host.gear.label:SetPoint("LEFT", 6, 0); host.gear.label:SetJustifyH("LEFT")
-  host.gear:Hide()
   host.back = Style.Button(host, "< Back", 64, 22, function() Plan60.sheet = nil; Plan60.Redraw(true) end, nil, C.sub, 11)
   host.sheetGo = Style.Button(host, "Go", 46, 22, function(self) if self.cand then Plan60.Go(self.cand) end end, nil, C.good, 12)
   host.back:Hide(); host.sheetGo:Hide()
@@ -594,36 +490,24 @@ function Plan60.Host() return host end
 function Plan60.Extent() return host and host:GetHeight() or 0, panel and panel.scroll and panel.scroll:GetHeight() or 0 end
 -- the text budget a view keeps at the default window size, in lines of text (tests/textbudget_test.lua): a run sheet
 -- (the Back row, its name and payoffs, four heads and about 14 lines under them), a chain's steps, a list row
-Plan60.BUDGET = { run = 22, chain = 9, legacy = 10, books = 10, row = 3 }
+Plan60.BUDGET = { run = 22, chain = 9, row = 3 }
 function Plan60.Rows() return rows end
 function Plan60.Chips() return chips end
 -- draws the list or the open sheet; top: from the top again
 function Plan60.Redraw(top)
   if not (host and Plan60.Shown()) then return end
   texts.reset(); icons.reset(); dots.reset(); lines.reset(); hits.reset(); host.chains:Hide(); host.moreBosses:Hide(); host.allSteps:Hide()
-  host.back:Hide(); host.sheetGo:Hide(); host.empty:Hide(); host.help:Hide(); host.gear:Hide()
+  host.back:Hide(); host.sheetGo:Hide(); host.empty:Hide()
   local c = Plan60.sheet and ns.Endgame.Find(Plan60.sheet)
   if Plan60.sheet and not c then Plan60.sheet = nil end
-  -- (the chips there are now: the Gear chip only with gear upgrades on - a chip gone that was on: All)
-  local gearOn = ns.Endgame.GearOn()
-  if Plan60.filter == "gear" and not gearOn then Plan60.filter = "all" end
-  for _, b in pairs(chips) do b:Hide() end
-  local x = 0
-  for _, fl in ipairs(ns.Endgame.Filters()) do
-    local b = chips[fl.key]
-    Style.PaintChip(b, fl.key == Plan60.filter); b:SetShown(c == nil)
-    b:ClearAllPoints(); b:SetPoint("TOPLEFT", host, "TOPLEFT", x, 0)
-    x = x + b:GetWidth() + 5
-  end
+  for key, b in pairs(chips) do Style.PaintChip(b, key == Plan60.filter); b:SetShown(c == nil) end
   local h
   if c then
     for _, r in ipairs(rows) do r:Hide() end
-    ns.Window.SetIntro((c.kind == "run" and (gearOn and "Before, inside and after the run: your quests and your upgrades there." or "Before, inside and after the run: your quests there.")) or (c.legacy and "Legacy challenges you can move on here.")
-      or (c.books and "Forever's library books you haven't found yet.") or "Its steps, the one you're on named and where it is.")
+    ns.Window.SetIntro(c.kind == "run" and "Before, inside and after the run: your quests there." or "Its steps, the one you're on named and where it is.")
     h = drawSheet(c)
   else
-    ns.Window.SetIntro(gearOn and "Best first, from your gear, keys and chains. Hover an icon for the item." or "Best first, from your keys, chains and quests. Hover an icon for the item.")
-
+    ns.Window.SetIntro("Best first, from your keys, chains and quests. Hover an icon for the item.")
     h = drawList()
   end
   host:SetHeight(math.max(h, 1)); panel.content:SetHeight(math.max(h, 1))

@@ -244,8 +244,7 @@ function B.PaintItemIcon(b, quality)
 end
 -- a candidate's kind: the game's own icon for it in the slot's art (your class: the class circles)
 B.BADGE_ICON = { run = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", key = "Interface\\Icons\\INV_Misc_Key_14",
-  attune = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", fun = "Interface\\Icons\\INV_Box_PetCarrier_01", finish = "Interface\\GossipFrame\\ActiveQuestIcon",
-  legacy = "Interface\\Icons\\INV_Misc_Map_01", books = "Interface\\Icons\\INV_Misc_Book_09" }
+  attune = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", fun = "Interface\\Icons\\INV_Box_PetCarrier_01", finish = "Interface\\GossipFrame\\ActiveQuestIcon" }
 function B.Badge(parent, size)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(size, size)

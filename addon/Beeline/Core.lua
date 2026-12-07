@@ -26,8 +26,6 @@ ns.DEFAULTS = {
   trails = true,         -- record where you walk in the capital cities (improves city paths)
   locked = false,
   rewardHint = true,     -- highlight the best quest reward
-  gearUpgrades = false,  -- Level 60: dungeon drops that beat what you wear (experimental; needs a BiS addon: Bis.On)
-
   combatFade = false,    -- fade the card while in combat
   smartNext = true,      -- the live solver picks what to do next from where you are (Next.lua); off: the plan order
   questDifficulty = "normal", -- "easier": quests with fights more than a level above you wait until you reach them (Engine.EasierHeld)
@@ -405,6 +403,7 @@ ns.On("ADDON_LOADED", function(name)
   -- the option once shared BeelineDB.moments with the moments queue: an off saved that way stays off
   if BeelineDB.moments == false then BeelineDB.keepMoments, BeelineDB.moments = false, nil end
   BeelineDB.zonesPanel = nil -- (the zones-ahead panel beside the card is gone, and its setting with it: the side rail took its tab)
+  BeelineDB.gearUpgrades = nil -- (gear upgrades at 60 are gone, and their setting with them: 3.19.1's experimental switch)
   copyDefaults(BeelineDB, ns.DEFAULTS)
   ns.db = BeelineDB
   ns.Style.UseSkin(ns.db.skin) -- (before any frame is built: FR_LOADED builds the card)

@@ -177,16 +177,13 @@ function S.ItemSlot(b)
   local bg = Style.Fill(b, "BACKGROUND"); bg:SetAllPoints(); paint(bg, C.black, 0.8)
   Style.Highlight(b, 0.15)
 end
--- an item's icon (the level 60 payout strip, the run sheet): b.icon, b.edge (the item's quality: Style.PaintItemIcon), b.up
--- (a small green arrow: an upgrade for you). A frame that takes the mouse for its tooltip (Style.SetItemIcon), no click
+-- an item's icon (the level 60 payout strip, the run sheet): b.icon, b.edge (the item's quality: Style.PaintItemIcon). A
+-- frame that takes the mouse for its tooltip (Style.SetItemIcon), no click
 function S.ItemIcon(parent, size)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(size, size); b:EnableMouse(true)
   b.edge = Style.Fill(b, "BACKGROUND"); b.edge:SetAllPoints(); paint(b.edge, C.black, 0.9)
   b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 1, -1); b.icon:SetPoint("BOTTOMRIGHT", -1, 1); b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  b.upBg = b:CreateTexture(nil, "OVERLAY", nil, 1); b.upBg:SetTexture(MEDIA .. "disc"); b.upBg:SetSize(size * 0.5, size * 0.5); b.upBg:SetPoint("BOTTOMRIGHT", 3, -3); paint(b.upBg, C.black, 0.85)
-  b.up = b:CreateTexture(nil, "OVERLAY", nil, 2); b.up:SetTexture(MEDIA .. "icon-up"); b.up:SetSize(size * 0.34, size * 0.34); b.up:SetPoint("CENTER", b.upBg, "CENTER", 0, 0); paint(b.up, C.good)
-  b.up:Hide(); b.upBg:Hide()
   return b
 end
 -- the edge in the item's quality colour (the game's), a quiet grey before the game has the item
@@ -195,10 +192,10 @@ function S.PaintItemIcon(b, quality)
   if quality and GetItemQualityColor then local ok, a, b2, c = pcall(GetItemQualityColor, quality); if ok and a then r, g, bl = a, b2, c end end
   b.edge:SetVertexColor(r, g, bl, 1)
 end
--- a candidate's kind (Endgame.lua: run, key, attune, class, fun, finish, legacy, books) as a badge: our glyph on a disc in
+-- a candidate's kind (Endgame.lua: run, key, attune, class, fun, finish) as a badge: our glyph on a disc in
 -- its colour
 S.BADGE = { run = { "icon-kill", "mob" }, key = { "icon-key", "gold" }, attune = { "icon-accept", "gold" }, class = { "icon-train", "good" },
-  fun = { "icon-star", "lilac" }, finish = { "icon-turnin", "blue" }, legacy = { "icon-where", "lilac" }, books = { "icon-note", "lilac" } }
+  fun = { "icon-star", "lilac" }, finish = { "icon-turnin", "blue" } }
 function S.Badge(parent, size)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(size, size)
