@@ -360,10 +360,12 @@ function BUILD.news(p)
     rows[k] = r
     return r
   end
+  -- (NEW: the gold edge and one word, two objects a row - not a Style.Pill: its frame and 9-slice are a dozen objects,
+  -- and someone back after ten versions has ten rows marked, ~50 ms more on the first look at the tab)
   local function mark(r, on)
     if on and not r.pill then
       r.edge = Style.RowEdge(r, 3, 0, 3); Style.Paint(r.edge, C.gold)
-      r.pill = Style.Pill(r, "NEW", C.gold); r.pill:SetPoint("LEFT", r.head, "RIGHT", 8, 0)
+      r.pill = Style.Text(r, 9, C.gold, "OUTLINE"); r.pill:SetPoint("LEFT", r.head, "RIGHT", 8, 0); r.pill:SetWordWrap(false); r.pill:SetText("NEW")
     end
     if r.pill then r.pill:SetShown(on); r.edge:SetShown(on) end
   end

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.4 - 2026-12-08
+- Faster: opening the options window's What's new tab after a few updates no longer stutters (about 75 ms down to 18 ms). The NEW mark is now a word, not a badge.
+- Less memory churn when the card picks up a quest you passed: the map pins reuse the plan's own index instead of building a second one.
+
 ## 3.20.3 - 2026-12-08
 - Card: the note under each step is now one line instead of a stack of up to seven. It shows what matters most: why you can't do the step yet, an escort or elite warning, or a flight path to pick up first. Rewards, reorder reasons ("Same stops, shorter order"), hand-in runs and the full escort advice are all still there behind the "?".
 

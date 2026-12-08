@@ -57,13 +57,14 @@ function Engine.FocusPicked(i) if i then Engine.focus = nil; setFocus(i, "you ma
 -- can you do this step right now? A pick-up whose earlier chain quest isn't handed in yet isn't offered, and a
 -- hand-in needs the quest in your log
 local prereqOf
+local NONE = {} -- (an empty list to hand out: never written to)
 -- the quests that must be handed in before this one is offered (the plan's BeelineUnlocks, turned around)
 function Engine.PrereqsOf(q)
   if prereqOf == nil or prereqOf.src ~= BeelineUnlocks then
     prereqOf = { src = BeelineUnlocks }
     for p, list in pairs(BeelineUnlocks or {}) do for _, d in ipairs(list) do prereqOf[d] = prereqOf[d] or {}; table.insert(prereqOf[d], p) end end
   end
-  return prereqOf[q] or {}
+  return prereqOf[q] or NONE
 end
 function Engine.Available(j)
   local s = steps()[j]
@@ -84,22 +85,6 @@ end
 --   "objectives", j        a hand-in with objectives left; step j is the first of them
 --   "dungeon", nil, name   left for your next run of that dungeon
 --   "full"                 a pick-up while your quest log is full
-local questSteps = setmetatable({}, { __mode = "k" })
--- kind -> quest -> the plan's step indices of that kind for that quest, in order (kept per list generation)
-local function stepsOfQuest(list)
-  local c = questSteps[list]
-  if c and c.gen == (list._gen or 0) then return c.by end
-  c = { gen = list._gen or 0, by = {} }
-  for j, t in ipairs(list) do
-    if t.k and t.q ~= nil then
-      local byK = c.by[t.k]; if not byK then byK = {}; c.by[t.k] = byK end
-      local l = byK[t.q]; if not l then l = {}; byK[t.q] = l end
-      l[#l + 1] = j
-    end
-  end
-  questSteps[list] = c
-  return c.by
-end
 function Engine.NotYet(i)
   local list = steps()
   local s = list[i]
@@ -127,16 +112,26 @@ function Engine.NotYet(i)
     return "objectives"
   end
   -- the step of that kind for that quest still to do: the last one before this step, else the first one after it
-  -- (from an index kept per plan list: the map pins ask this for every pin, every refresh)
+  -- (the map pins ask this for every pin, every refresh: from the plan's index, Engine._planIndex - its pick-ups and
+  -- hand-ins by quest, kept per plan list. An index of its own, a table per quest and kind, was ~200 KB more garbage
+  -- each time the list changed)
   local function opener(kind, q)
     local found
-    local idx = q ~= nil and stepsOfQuest(list)
-    for _, j in ipairs(idx and (idx[kind] and idx[kind][q] or {}) or {}) do
-      if not Engine.IsDone(j) then
-        if j < i then found = j elseif not found then return j end
+    if type(q) == "number" and q > 0 then
+      local c = Engine._planIndex()
+      local first, more
+      if kind == "accept" then first, more = c.accept[q], c.acceptMore[q] else first, more = c.turnin[q], c.turnMore[q] end
+      local after
+      for n = 0, more and #more or 0 do
+        local j
+        if n == 0 then j = first else j = more[n] end
+        if j and not Engine.IsDone(j) then
+          if j < i then if not found or j > found then found = j end
+          elseif not after or j < after then after = j end
+        end
       end
-    end
-    if not idx then
+      return found or after
+    else
       for j, t in ipairs(list) do
         if t.k == kind and t.q == q and not Engine.IsDone(j) then
           if j < i then found = j elseif not found then return j end

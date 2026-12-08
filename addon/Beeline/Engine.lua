@@ -518,7 +518,8 @@ local function planIndex()
   if c and c.gen == (list._gen or 0) then return c, list end
   -- (binds: the bind stops in order; trainAfter[i]: the lowest level a training stop after step i is for;
   -- trainLo[i]: the lowest level training stop i names ("level 34/36" is 34) - read once, not on every status)
-  c = { gen = list._gen or 0, idx = {}, eff = {}, accept = {}, acceptMore = {}, turnin = {}, at = {}, binds = {}, trainAfter = {}, trainLo = {} }
+  -- (turnMore: a quest's other hand-in steps - added ones, a second one - for Engine.NotYet's opener)
+  c = { gen = list._gen or 0, idx = {}, eff = {}, accept = {}, acceptMore = {}, turnin = {}, turnMore = {}, at = {}, binds = {}, trainAfter = {}, trainLo = {} }
   local nxt, train
   for i = #list, 1, -1 do
     local s = list[i]
@@ -537,7 +538,11 @@ local function planIndex()
         -- (a quest picked up at more than one step - a stop added for its giver: the others, Engine.PreReachable)
         if c.accept[s.q] then local m = c.acceptMore[s.q]; if not m then m = {}; c.acceptMore[s.q] = m end; m[#m + 1] = c.accept[s.q] end
         c.accept[s.q] = i
-      elseif s.k == "turnin" and not s.inserted then c.turnin[s.q] = i end -- (the first of each: this runs backwards)
+      elseif s.k == "turnin" then
+        local more = s.inserted and i or c.turnin[s.q]
+        if more then local m = c.turnMore[s.q]; if not m then m = {}; c.turnMore[s.q] = m end; m[#m + 1] = more end
+        if not s.inserted then c.turnin[s.q] = i end -- (the first of each: this runs backwards)
+      end
     end
   end
   local last -- the last steps of a plan, with no stamped step after them: the level before
