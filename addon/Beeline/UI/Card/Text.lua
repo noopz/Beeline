@@ -91,16 +91,50 @@ end
 local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 Card.Plain = plain
 
--- a travel step's note minus the planner's generic travel advice ("Fly, or ride if there is no flight path yet."):
--- once the addon has a live trip from the flight paths you know, that sentence only contradicts it. What follows
--- it ("Next leg: Ashenvale 22+") and any hand-written instruction stay. nil when nothing is left.
 -- the step's note, with what the game says about its gear reward (Quests.lua RewardNote)
 function Card.Note(s) return s and (ns.Quests and ns.Quests.RewardNote and ns.Quests.RewardNote(s) or s.note) end
-function Card.OwnNote(s)
-  local n = Card.Note(s)
-  if not n then return nil end
-  n = n:gsub("^Fly, or ride[^.]*%.%s*", "")
-  return n ~= "" and n or nil
+
+-- The plan's note in its parts. The planner joins them with " - " (tools/route2.js: "Fun reward: ", "Reward: ",
+-- "Heads up: " and its reasons; tools/ensure-steps.js: "Escort: "): our own plan data's words, never the game's.
+-- -> { own (the hand-written rest), reward, escort (the escort's advice), escortRisk, elites (the most of a reason
+-- "N elites around the objective"), heads (the other reasons, once each) }, or nil. Memoized per step and note, so a
+-- card refresh pays for it once.
+local PARTS = { "Fun reward: ", "Reward: ", "Heads up: ", "Escort: " }
+local partsMemo = setmetatable({}, { __mode = "k" })
+function Card.NoteParts(s)
+  local note = Card.Note(s)
+  if not note or note == "" then return nil end
+  local m = partsMemo[s]
+  if m and m.note == note then return m.p end
+  local t = note
+  for _, pre in ipairs(PARTS) do t = t:gsub(" %- (" .. pre .. ")", "\1%1") end
+  local p, own, rewards, seen = { heads = {} }, {}, {}, {}
+  for piece in (t .. "\1"):gmatch("([^\1]*)\1") do
+    if piece:find("^Heads up: ") then
+      for r in (piece:sub(11) .. ", "):gmatch("(.-), ") do
+        local n = tonumber(r:match("^(%d+) elites"))
+        if n then p.elites = math.max(p.elites or 0, n)
+        elseif r:find("^escort") then p.escortRisk = true
+        elseif r:match("%S") and not seen[r] then seen[r] = true; p.heads[#p.heads + 1] = r end
+      end
+    elseif piece:find("^Escort: ") then p.escort = piece
+    elseif piece:find("^Fun reward: ") or piece:find("^Reward: ") then rewards[#rewards + 1] = piece
+    elseif piece:match("%S") then own[#own + 1] = piece end
+  end
+  p.own = #own > 0 and table.concat(own, " - ") or nil
+  p.reward = #rewards > 0 and table.concat(rewards, " - ") or nil
+  partsMemo[s] = { note = note, p = p }
+  return p
+end
+-- the card's safety line from a note's parts: an escort, elites (what fails the quest or gets you killed), short. The
+-- escort's full advice is in the "?". -> line or nil
+function Card.SafetyLine(p)
+  if not p then return nil end
+  local escort = p.escort or p.escortRisk
+  if escort and p.elites then return "Heads up: escort, " .. p.elites .. " elites around the objective" end
+  if p.escort then return p.escort:match("^(.-%.)%s") or p.escort end
+  if p.escortRisk then return "Heads up: escort (can fail)" end
+  if p.elites then return "Heads up: " .. p.elites .. " elites around the objective" end
 end
 
 -- The trip the card leads with, when reaching step s means more than a walk: a travel step's live trip, any trip of
@@ -157,103 +191,138 @@ function Card.TripGoal(s, legs, head, short)
   local zone = (not short and zname and s.m and pm ~= s.m and not what:find(zname, 1, true)) and (" in " .. Style.ShortZone(zname)) or ""
   return "then " .. what .. zone
 end
--- the card's lines for the trip under its headline, one short line each: a flight path to pick up first, what the leg
--- you're on warns of, why you go (Explain.CardLine) and, on a long trip, the leg after it, dimmed. headed = the title is
--- the leg (Card.TripHead); not headed (a ride straight to the step), the leg leads the lines.
-function Card.TripLines(i, trip, headed)
-  local legs = trip.legs or { trip }
-  local l1 = legs[1]
-  local lines = {}
-  if not headed then lines[#lines + 1] = ns.Travel.LegSay(l1) .. "." end
-  if l1.fp and l1.fp.npc then
-    lines[#lines + 1] = "|cffffd25aGet the flight path from " .. l1.fp.npc .. " first" .. ((l1.fp.here and l1.fp.yd) and (" (" .. Style.Distance(l1.fp.yd) .. ")") or " (on the way)") .. "|r"
-  end
-  local extra = ns.Travel.LegExtra(l1)
-  if extra then lines[#lines + 1] = (l1.hostile and Style.Hex(C.warn) or "|cff8e99ad") .. extra:sub(1, 1):upper() .. extra:sub(2) .. ".|r" end
-  -- why you go, grounded (Explain.Ground: why the card left the plan, the plan's odd step, or what the trip is for):
-  -- the card's one line of it (Card.Fill adds none of its own when a trip's lines have it)
-  local why = ns.Explain and ns.Explain.Ground(i)
-  if why then lines[#lines + 1] = "|cffffd25a" .. why .. "|r"; Card.groundShown = i end
-  -- (the legs after this one are the timeline's first rows (Card.Layout); with no rows under the card - Minimal - the
-  -- one after it here)
-  if headed and legs[3] and (ns.db.showNext or 3) == 0 then lines[#lines + 1] = "|cff8a93a6Next: " .. ns.Travel.LegSay(legs[2]) .. "|r" end
-  return lines
-end
-
--- the step's own note: its status, a full quest log, its warnings, or how to get there -> text, color
+-- The step's note: ONE line under the headline (dead simple: the headline is the action, one sub-line, the rest behind
+-- the "?"). Which line, first that has one:
+--   1. the step's state: in your bank, not in your log, not finished, waits (a level, an earlier quest), log full, rare
+--      drops; a flight's own how ("Ride there - ..."); a bonus objective's place;
+--   2. safety: an escort or elites (Card.SafetyLine), a hand-written warning, a trip leg through hostile ground;
+--   3. a flight path to pick up first, on the trip;
+--   4. else one plain line: why the card left the plan (Explain.Ground: a big saving, a skipped quest's XP, a step that
+--      waits - never a reorder's "shorter order", which the "?" has), the trip's leg when it isn't the headline, the
+--      step's own hand-written instruction.
+-- Everything else the step has to say - the reward, the escort's advice, the other heads-ups, the hand-in run, mobs
+-- also elsewhere, a leg's extra - goes behind the "?" (Explain.Lines reads Card.More()).
+-- -> text, color, more ({ { text, color }, ... } or nil)
+local WARN_MORE, DIM_MORE, GOLD_MORE = C.warn, C.sub, C.gold
+local GOLD = "|cffffd25a"
 function Card.StepNote(s, i, status, headTrip)
+  local more
+  local function add(t, c) if t and t ~= "" then more = more or {}; more[#more + 1] = { plain(t), c or DIM_MORE } end end
+  local p = Card.NoteParts(s)
+  local safe = Card.SafetyLine(p)
+  -- (a hand-written warning: the plan's note flagged as one, with no escort or heads-up of the planner's in it)
+  local ownWarn = p and p.own and s.warn and not (safe or p.heads[1]) and p.own or nil
+  local own = p and p.own
+  -- the note's parts the face doesn't show, behind the "?" (shownSafe, shownOwn: what the face line is)
+  local function rest(shownSafe, shownOwn)
+    if not p then return end
+    if safe and not shownSafe then add(safe, WARN_MORE) end
+    if p.escort and not (shownSafe and safe == p.escort) then add(p.escort, WARN_MORE) end
+    if p.heads[1] then add("Heads up: " .. table.concat(p.heads, ", "), WARN_MORE) end
+    if p.reward then add(p.reward) end
+    if own and not shownOwn then add(own, s.warn and WARN_MORE or nil) end
+  end
+  -- what the "?" gets whatever the face shows: a hand-in run here, the same mobs elsewhere
+  local run = ns.Next and ns.Next.Batch and ns.Next.Batch(i)
+  local function extras()
+    if run then add(string.format("Hand-in run here: %d quests, about %s XP", run.n, BreakUpLargeNumbers and BreakUpLargeNumbers(run.xp) or tostring(run.xp)), GOLD_MORE) end
+    add(Card.AlsoNote(s))
+  end
+  local function done(text, color, shownSafe, shownOwn) rest(shownSafe, shownOwn); extras(); return text, color, more end
+
+  -- 1. the step's state
   -- the thing to collect is in your bank: the quest only counts what's in your bags (the bank, a rested-XP stash) -
   -- take it out rather than farm it again
   if s.k == "obj" and s.item and ns.GetItemCount then
     local okA, all = pcall(ns.GetItemCount, s.item, true)
     local okB, bags = pcall(ns.GetItemCount, s.item, false)
     local banked = (okA and okB and tonumber(all) and tonumber(bags)) and (all - bags) or 0
-    if banked > 0 then return string.format("You have %d in your bank: take %s out - the quest only counts what's in your bags.", banked, banked == 1 and "it" or "them"), C.gold end
+    if banked > 0 then return done(string.format("You have %d in your bank: take %s out - the quest only counts what's in your bags.", banked, banked == 1 and "it" or "them"), C.gold) end
   end
   if status == "blocked" then
-    return "This quest isn't in your log. Accept it first, or skip - its later steps go too.", C.bad
+    return done("This quest isn't in your log. Accept it first, or skip - its later steps go too.", C.bad)
   elseif status == "notready" then
     local left = {}
     local q = ns.State.Quest(s.q)
     for _, o in ipairs(q and q.objectives or {}) do if not o.finished then left[#left + 1] = o.text end end
     -- (one objective by its words; several counted - a list of them on the card is a wall of text, the quest log has them)
-    return "Not finished: " .. (#left == 1 and left[1] or #left > 1 and (#left .. " objectives left") or "objectives left"), C.warn
+    return done("Not finished: " .. (#left == 1 and left[1] or #left > 1 and (#left .. " objectives left") or "objectives left"), C.warn)
   elseif status == "later" and ns.Engine.NotYet(i) == "objectives" then
     -- a hand-in whose work (no place in the quest data) you skipped: it comes back when the quest is ready
-    return "Finish this one as you go. It comes back when it's ready.", C.sub
+    return done("Finish this one as you go. It comes back when it's ready.", C.sub)
   elseif status == "later" then
-    return "Finish it inside the dungeon next time you run it.", C.sub
+    return done("Finish it inside the dungeon next time you run it.", C.sub)
   elseif status == "wait" then
     -- (training: the trainer has nothing for you below the stop's level - not "not offered", a quest's words)
     local tl = s.k == "train" and ns.Engine.TrainFrom and ns.Engine.TrainFrom(i)
-    if tl then return string.format("Nothing to learn until level %d.", tl) .. ((Card.Note(s) and ("  " .. Card.Note(s))) or ""), C.warn end
+    if tl then return done(string.format("Nothing to learn until level %d.", tl), C.warn) end
     -- the level it opens at, as the engine reads it (its level, red to you, a training level: Engine.NotYet)
     local why, _, lv = ns.Engine.NotYet(i)
     if why ~= "level" then lv = nil end
     if not lv and s.q and ns.QUEST_PRE and ns.QUEST_PRE[s.q] then
       local pre = ns.QUEST_PRE[s.q]
-      for _, p in ipairs(pre.g or pre.s or {}) do
-        if not ns.State.IsCompleted(p) then
-          local n = ns.Engine.QuestName and ns.Engine.QuestName(p) or ("quest " .. p)
-          return "Needs " .. n .. " handed in first. It comes back then.", C.warn
+      for _, q in ipairs(pre.g or pre.s or {}) do
+        if not ns.State.IsCompleted(q) then
+          local n = ns.Engine.QuestName and ns.Engine.QuestName(q) or ("quest " .. q)
+          return done("Needs " .. n .. " handed in first. It comes back then.", C.warn)
         end
       end
     end
-    return (lv and string.format("Needs level %d.", lv) or "Not offered yet.") .. ((Card.Note(s) and ("  " .. Card.Note(s))) or ""), C.warn
+    return done(lv and string.format("Needs level %d.", lv) or "Not offered yet.", C.warn)
   elseif s.k == "accept" and (status == "full" or ns.State.LogCount() >= ns.State.MaxLog()) then
-    -- a warning on the quest itself (elites, an escort) still matters once there is room
-    return string.format("Quest log full (%d/%d) - hand in or abandon something first.", ns.State.LogCount(), ns.State.MaxLog())
-      .. ((s.warn and s.note) and ("\n" .. Style.Hex(C.warn) .. Card.Note(s) .. "|r") or ""), C.bad
-  elseif s.k == "bonus" then
-    return (s.where or "") .. (s.note and ("  |cff8e99ad" .. Card.Note(s) .. "|r") or ""), C.sub
+    -- (its escort or elites matter once there is room: then they are the line; now they are in the "?")
+    return done(string.format("Quest log full (%d/%d) - hand in or abandon something first.", ns.State.LogCount(), ns.State.MaxLog()), C.bad)
+  elseif s.k == "bonus" and (s.where or "") ~= "" then
+    return done(s.where, C.sub)
   elseif ns.Drops and ns.Drops.Note(s) then
     -- the quest item drops far less than the plan assumed (Forever changed some rates)
-    return ns.Drops.Note(s), C.warn
-  elseif ns.Engine.TravelFor and ns.Engine.TravelFor(s) then
-    -- the step is in another zone: how to get there from where you are
-    local trip = ns.Engine.TravelFor(s)
-    -- the step's own words (a hand-written "climb up onto Thoradin's Wall", "Next leg: ..."), without the
-    -- planner's guess at how to travel, which the live trip replaces
-    local own = Card.OwnNote(s)
-    if trip.how == "aboard" and s.boat then own = nil end -- "Board the boat at the pier": done, you are on it
-    own = own and ((s.warn and Style.Hex(C.warn) or "|cff8e99ad") .. own .. "|r")
-    -- why go: what there is to do there, and where the route goes after
-    -- what to do now and why go, a short line each (Card.TripLines); every leg in full is in the "?"
-    local lines = Card.TripLines(i, trip, headTrip ~= nil)
-    if own then lines[#lines + 1] = own end
-    return table.concat(lines, "\n"), C.sub
-  elseif s.k == "fly" and s.to and not s.boat and ns.Engine.TravelPlan then
+    return done(ns.Drops.Note(s), C.warn)
+  end
+  local trip = ns.Engine.TravelFor and ns.Engine.TravelFor(s)
+  if not trip and s.k == "fly" and s.to and not s.boat and ns.Engine.TravelPlan then
     -- from the flight paths you actually have, not the planner's guess
     local plan = ns.Engine.TravelPlan(s)
     local dest = s.dest or s.text or "there"
     local where = plan and plan.stop and (plan.stop.npc or plan.stop.name) or nil
-    if not plan then return "You have the " .. dest .. " flight path - fly there.", C.sub
-    elseif plan.ride and ns.Engine.KnowsFlightIn(dest) then return "Ride there - " .. (where or "your first stop") .. " is " .. (plan.yards and Style.Distance(plan.yards) or "close") .. " away, quicker than flying.", C.sub
-    elseif plan.via then return "No " .. dest .. " flight path yet: fly to " .. plan.viaName .. ", then ride the rest (the arrow takes over when you land).", C.warn
-    else return "Ride there" .. (where and (" - " .. where .. " is the first stop") or "") .. " (no closer flight path you know).", C.sub end
+    if not plan then return done("You have the " .. dest .. " flight path - fly there.", C.sub)
+    elseif plan.ride and ns.Engine.KnowsFlightIn(dest) then return done("Ride there - " .. (where or "your first stop") .. " is " .. (plan.yards and Style.Distance(plan.yards) or "close") .. " away, quicker than flying.", C.sub)
+    elseif plan.via then return done("No " .. dest .. " flight path yet: fly to " .. plan.viaName .. ", then ride the rest (the arrow takes over when you land).", C.warn)
+    else return done("Ride there" .. (where and (" - " .. where .. " is the first stop") or "") .. " (no closer flight path you know).", C.sub) end
   end
-  return Card.Note(s), s.warn and C.warn or C.sub
+
+  -- the trip there (the step is in another zone): its first leg's flight path to pick up and what the leg warns of
+  local l1 = trip and (trip.legs or { trip })[1]
+  local fpLine, hostile, legExtra
+  if l1 then
+    if l1.fp and l1.fp.npc then
+      fpLine = "Get the flight path from " .. l1.fp.npc .. " first" .. ((l1.fp.here and l1.fp.yd) and (" (" .. Style.Distance(l1.fp.yd) .. ")") or " (on the way)")
+    end
+    local extra = ns.Travel.LegExtra(l1)
+    extra = extra and (extra:sub(1, 1):upper() .. extra:sub(2) .. ".")
+    if l1.hostile then hostile = extra else legExtra = extra end
+  end
+  -- (the planner's "Fly, or ride if there is no flight path yet.": the live trip replaces it; "Board the boat" is done
+  -- once you are on it)
+  if own and trip then own = own:gsub("^Fly, or ride[^.]*%.%s*", ""); if own == "" or (trip.how == "aboard" and s.boat) then own = nil end end
+  -- 2. safety
+  -- (the leg's other words - "sit tight", what a shortcut gains: the line when nothing else is, else in the "?")
+  local function noExtra() if legExtra then add(legExtra) end end
+  if safe then noExtra(); if fpLine then add(fpLine, GOLD_MORE) end; if hostile then add(hostile, WARN_MORE) end; return done(safe, C.warn, true, false) end
+  if ownWarn then noExtra(); if fpLine then add(fpLine, GOLD_MORE) end; if hostile then add(hostile, WARN_MORE) end; return done(own or ownWarn, C.warn, false, true) end
+  if hostile then noExtra(); if fpLine then add(fpLine, GOLD_MORE) end; return done(hostile, C.warn) end
+  -- 3. a flight path first
+  if fpLine then noExtra(); return done(GOLD .. fpLine .. "|r", C.sub) end
+  -- 4. one plain line
+  local ground, gk = nil, nil
+  if not ns.Engine.finishNow and ns.Explain and ns.Explain.Ground then ground, gk = ns.Explain.Ground(i) end
+  if ground and ns.Explain.ON_FACE[gk] then noExtra(); return done(GOLD .. ground .. "|r", C.sub) end
+  if l1 and not headTrip then noExtra(); return done(ns.Travel.LegSay(l1) .. ".", C.sub) end
+  if legExtra then return done(legExtra, C.sub) end
+  if own then return done(own, C.sub, false, true) end
+  return done(nil, C.sub)
 end
+-- the card's words its face left out for the "?" (Card.StepNote), for step s when it is the card's
+function Card.More(s) local m = Card.more; return (m and s and m.s == s) and m.lines or nil end
 
 -- A quest the plan has earlier, taken up again because it still pays here (Next.IsBehind): a bare "Accept Active
 -- Ingredient" read as the plan jumping back (a report: on the way out of Dustwallow to Searing Gorge). Say it is a side

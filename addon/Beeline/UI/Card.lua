@@ -646,32 +646,16 @@ fillCard = function()
     local need = UnitXPMax("player"); local b = bar(); b:Set(UnitXP("player") / need, kind.color, "Level " .. UnitLevel("player"), string.format("%d/%d", UnitXP("player"), need)); b:Show()
   end
   if ns.Engine.view then
+    Card.more = nil
     setNote("Just looking - your progress isn't changed.", C.sub)
   else
-    Card.groundShown = nil
-    local text, color = Card.StepNote(s, i, status, headTrip)
+    -- the step's one line under the headline; what it leaves out (the reward, the escort's advice, a hand-in run, the
+    -- same mobs elsewhere, ...) is behind the "?" (Card.StepNote, Explain.Lines)
+    local text, color, more = Card.StepNote(s, i, status, headTrip)
+    Card.more = more and { s = s, lines = more } or nil
     -- a quest newer than the original game: the quest data for those is younger and can miss what unlocks them
     if s.k == "accept" and Card.IsNewQuest(s.q) then cur.fq:Show() end
     if s.chainStart and ns.Stitch and ns.Stitch.Refuse then cur.noChain:Show() end
-    -- the same mobs nearer the quest giver, in fewer numbers (s.also = "Hillsbrad Foothills:16", route2.js): why the
-    -- plan farms them further away
-    local also = Card.AlsoNote(s)
-    if also then text = (text and text ~= "") and (text .. "\n" .. also) or also end
-    -- (a quest the plan has earlier, taken up again here, says so in it: "Skipped earlier: +2.8k XP for ~12 min")
-    -- the one grounded line (Explain.Ground) in its place: why the card left the plan's step (a quest from behind you:
-    -- where, what it pays, how long), or what the plan's own odd step connects to later. A trip's lines have it already
-    -- (not while clearing your log at 60: no plan to have left, and no minutes - ClearLog.lua)
-    local ground = not ns.Engine.finishNow and Card.groundShown ~= i and ns.Explain and ns.Explain.Ground(i)
-    local side = ground and ("|cffffd25a" .. ground .. "|r") or nil
-    if side then text = (text and text ~= "") and (side .. "\n" .. text) or side end
-    -- live reordering picked this step because you are at it: that is exactly when its warnings and the full-log
-    -- alert matter, so they stay, and the plan's own next step is a dim line under them
-    -- a hand-in run here: say it - the moment the questing was for
-    local run = ns.Next and ns.Next.Batch and ns.Next.Batch(i)
-    if run then
-      local rl = string.format("|cffffd100Hand-in run here: %d quests, about %s XP|r", run.n, BreakUpLargeNumbers and BreakUpLargeNumbers(run.xp) or tostring(run.xp))
-      text = (text and text ~= "") and (rl .. "\n" .. text) or rl
-    end
     -- (the options' "Step notes" off: hints go, warnings stay)
     if ns.db.cardNotes == false and color ~= C.warn and color ~= C.bad then text = "" end
     setNote(text, color)

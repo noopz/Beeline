@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.20.3 - 2026-12-08
+- Card: the note under each step is now one line instead of a stack of up to seven. It shows what matters most: why you can't do the step yet, an escort or elite warning, or a flight path to pick up first. Rewards, reorder reasons ("Same stops, shorter order"), hand-in runs and the full escort advice are all still there behind the "?".
+
 ## 3.20.2 - 2026-12-07
 - Card: buttons are now sized and placed to fit their words, so they no longer overlap with bigger fonts or UI addons. On the level 60 card, "All picks" and "I'm done" used to draw over "Something else". When a row doesn't fit, the small links go on their own line.
 - Level 60 card: the headline is just the action, such as "Finish 25 quests", "Run Blackrock Depths" or "Continue Dreadsteed", and the place goes on the line under it. Headlines never take more than two lines. The stray word "gold" is gone, and the log pick shows a check mark instead of a question mark.

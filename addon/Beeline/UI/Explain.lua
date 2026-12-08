@@ -221,10 +221,15 @@ local function planGround(i)
   end
 end
 
--- the card left the plan's step (Next.Ground) -> short, why, fact
+-- the card left the plan's step (Next.Ground) -> short, why, fact, kind (its k; "behind": a quest you skipped earlier)
+local devGround0
 local function devGround(i)
   local g = ns.Next and ns.Next.Ground and ns.Next.Ground(i)
   if not g then return nil end
+  local short, why, fact = devGround0(i, g)
+  return short, why, fact, g.behind and "behind" or g.k
+end
+devGround0 = function(i, g)
   local list = steps()
   local s, p = list[i], list[g.plan]
   local pn = short(nameOf(p), 26)
@@ -286,18 +291,25 @@ local function leftGround(i)
   return "Saves ~" .. m .. " min - " .. short(nameOf(L.from), 26) .. " waits",
     "~" .. m .. " min quicker this way. " .. nameOf(L.from) .. " comes after.", nil
 end
--- the card's one grounded line for step i (plain text, Explain.LINE_MAX at most), or nil
+-- the grounded line for step i (plain text, Explain.LINE_MAX at most) and its kind, or nil. Kinds: "left" (the card let
+-- go of its work for a big saving), a Next.Ground k ("behind" for a quest skipped earlier), "plan" (the plan's own odd
+-- step), "trip" (what a trip out of the zone is for)
 function Explain.Ground(i)
   if not i or ns.Engine.view then return nil end
   local okL, l = pcall(leftGround, i)
-  if okL and l then return fit(l) end
-  local okD, d = pcall(devGround, i)
-  if okD and d then return fit(d) end
+  if okL and l then return fit(l), "left" end
+  local okD, d, _, _, k = pcall(devGround, i)
+  if okD and d then return fit(d), k end
   if ns.Engine.planned and i ~= ns.Engine.planned then return nil end -- (a pick with no reason: not the plan's line either)
   local okP, p = pcall(planGround, i)
-  if okP and p then return fit(p) end
-  return fit(Explain.CardLine(i))
+  if okP and p then return fit(p), "plan" end
+  local c = Explain.CardLine(i)
+  return fit(c), c and "trip" or nil
 end
+-- the grounded lines the card's face shows (Card.StepNote): why the card left its work or the plan's step, a skipped
+-- quest's XP, the plan's odd step, a trip's purpose. A reorder inside the work ("Same stops, shorter order", "Done now:
+-- no trip back", a chain, an insert, ...) is silent on the face: the "?" says it (Explain.GroundLong)
+Explain.ON_FACE = { left = true, behind = true, waits = true, extra = true, plan = true, trip = true }
 -- the "?": -> why, fact (nil when step i has no grounded line)
 function Explain.GroundLong(i)
   local okL, l, lw, lf = pcall(leftGround, i)
@@ -415,6 +427,9 @@ function Explain.Lines(i)
     if what and what ~= "" then fact = "Left for later: " .. what .. " (too far off this trip)." end
   end
   add(fact, { 0.75, 0.8, 0.88 })
+  -- what the card's face left out for this step (Card.StepNote): the reward, the escort's advice, heads-ups, a hand-in
+  -- run, the flight path to pick up when a warning took the line, ...
+  for _, l in ipairs(ns.Card and ns.Card.More and ns.Card.More(s) or {}) do add(l[1], l[2]) end
   -- (quest difficulty Easier holding quests back: said here, never on the card - Engine.EasierNote)
   add(ns.Engine.EasierNote and ns.Engine.EasierNote(), { 0.75, 0.8, 0.88 })
   -- the way, leg by leg (the card shows only the leg you're on)
