@@ -943,10 +943,16 @@ function Card.Counts()
   end
 end
 
+-- (each step's status once for the whole redraw - the header's progress, the footer's zones ahead, the fill and the
+-- layout - as in the redraw a refresh triggers: Engine.ReadPass. Apart, the footer's zones were worked out with no
+-- pass, step by step, then again in the fill's)
+local updateAnimate
+local function updatePass() Card.UpdateInner(updateAnimate) end
 function Card.Update(animate)
   if not f then return end
   local t0 = debugprofilestop and debugprofilestop()
-  Card.UpdateInner(animate)
+  updateAnimate = animate
+  ns.Engine.ReadPass(updatePass)
   if t0 and ns.Time then ns.Time("card", debugprofilestop() - t0) end
 end
 -- (timed: what a card redraw costs in your game shows in /bee report)

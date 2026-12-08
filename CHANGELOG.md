@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.20.5 - 2026-12-08
+- Faster windows: the route window opens about ten times faster, because it now builds only the rows you can see instead of the whole plan to 60. The log check and side trips windows create their buttons only when a row needs one.
+- Lighter level ups and quest changes: the quest log is read once per change instead of once by each part of the addon, and the card works out each step once per redraw.
+- Fixed: a background check kept deciding a finished stretch of the route wasn't finished, and threw away the remembered walk each time. Nothing on screen was wrong, but it was wasted work.
+
 ## 3.20.4 - 2026-12-08
 - Faster: opening the options window's What's new tab after a few updates no longer stutters (about 75 ms down to 18 ms). The NEW mark is now a word, not a badge.
 - Less memory churn when the card picks up a quest you passed: the map pins reuse the plan's own index instead of building a second one.

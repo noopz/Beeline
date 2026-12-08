@@ -393,7 +393,7 @@ function Card.FooterText(i)
   -- footer agrees with Where to?)
   local base = (i == ns.Engine.Shown() and ns.Engine.planned) or i
   local bs = steps()[base] or s
-  local z = ns.Engine.ZonesAhead(base, 2)
+  local z = ns.Engine.ZonesAhead(base, 2, true) -- (of the next zone, only its name)
   local here, nxt = z[1], z[2]
   if not (here and here.zone == bs.zone) then return "" end
   if not nxt and data.zoneRoute then

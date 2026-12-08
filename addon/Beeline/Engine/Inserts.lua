@@ -336,8 +336,16 @@ function Engine.LogEnders()
   if not enders then return {} end
   local inLog = {}
   Engine.logLevels = {} -- quest level by id, for the gray check below
-  local n = C_QuestLog and C_QuestLog.GetNumQuestLogEntries and select(2, pcall(C_QuestLog.GetNumQuestLogEntries))
+  local ok, n, nq
+  if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then ok, n, nq = pcall(C_QuestLog.GetNumQuestLogEntries); if not ok then n = nil end end
   if type(n) == "number" and n > 0 and C_QuestLog.GetInfo then
+    -- (the log as read once per change - State.LogSet: asked on every card layout, every 3 s and on each log change,
+    -- each walked the log's rows anew)
+    local set, lv = State.LogRead(n, nq)
+    if set then
+      for q in pairs(set) do if enders[q] then inLog[q] = enders[q]; Engine.logLevels[q] = lv[q] end end
+      return inLog
+    end
     for _, q, level in State.LogQuests(n) do
       if enders[q] then inLog[q] = enders[q]; Engine.logLevels[q] = level end
     end

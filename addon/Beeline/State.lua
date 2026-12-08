@@ -11,6 +11,9 @@ local cache = {}       -- [questID] = { on, complete, objectives } until the nex
 -- [questID] = true: not handed in, as asked since the last full look (a refresh asks for every quest on the route,
 -- ~950 game calls on a long plan)
 local notDone = {}
+-- [questID] = true: not flagged completed by the game, as asked since then (a handed-in quest's prerequisites: State.SupersededBy
+-- asked the game for each quest that needs one, on every quest it was asked of). Forgotten with notDone
+local notFlagged = {}
 
 local function call(fn, ...) if type(fn) == "function" then local ok, a, b, c, d = pcall(fn, ...); if ok then return a, b, c, d end end end
 
@@ -50,8 +53,11 @@ function State.IsCompleted(id)
   if not id then return false end
   if State.completed[id] then return true end
   if notDone[id] then return false end
-  local done = C_QuestLog and call(C_QuestLog.IsQuestFlaggedCompleted, id)
-  if done == nil and IsQuestFlaggedCompleted then done = call(IsQuestFlaggedCompleted, id) end
+  local done
+  if not notFlagged[id] then -- (asked already, as a quest a handed-in one might need: not flagged)
+    done = C_QuestLog and call(C_QuestLog.IsQuestFlaggedCompleted, id)
+    if done == nil and IsQuestFlaggedCompleted then done = call(IsQuestFlaggedCompleted, id) end
+  end
   if done then State.completed[id] = true end
   -- a quest a handed-in quest needed (QUEST_PRE) counts as done: you did it, or went round it (abandoned, then the
   -- chain carried on) - either way the giver won't offer it again
@@ -80,7 +86,11 @@ function State.SupersededBy(id)
   if not ds then return nil end
   for n = 1, #ds do
     local q = ds[n]
-    local flagged = State.completed[q] or (C_QuestLog and call(C_QuestLog.IsQuestFlaggedCompleted, q))
+    local flagged = State.completed[q]
+    if not flagged and not notDone[q] and not notFlagged[q] then
+      flagged = C_QuestLog and call(C_QuestLog.IsQuestFlaggedCompleted, q)
+      if not flagged then notFlagged[q] = true end
+    end
     if flagged then return q end
   end
   return nil
@@ -104,6 +114,8 @@ end
 -- (a collapsed header hides its quests: then each quest is asked by ID). A refresh asks about every quest on the
 -- route (~600) and asking the game each by ID was most of a full look (50-110 ms; the sim's quest API costs nothing)
 local logSet = nil
+local logLevel = {} -- [questID] = its level, read with logSet (valid while logSet is)
+local logRead = {} -- what logSet was read from: the log's size (rows, quests) and the game function that read it
 -- the quest log's size: rows (headers too), quests
 local function logSize() return call((C_QuestLog and C_QuestLog.GetNumQuestLogEntries) or GetNumQuestLogEntries) end
 local function nextLogQuest(rows, i)
@@ -124,9 +136,11 @@ end
 local function readLog()
   local entries, quests = logSize()
   if type(entries) ~= "number" or type(quests) ~= "number" then return false end
-  local set, n = {}, 0
-  for _, id in State.LogQuests(entries) do set[id] = true; n = n + 1 end
+  local set, lv, n = {}, {}, 0
+  for _, id, level in State.LogQuests(entries) do set[id] = true; lv[id] = level; n = n + 1 end
   if n ~= quests then return false end
+  logLevel = lv
+  logRead.rows, logRead.quests, logRead.fn = entries, quests, C_QuestLog and C_QuestLog.GetInfo
   return set
 end
 -- per-quest live info, by quest ID
@@ -201,13 +215,26 @@ end
 -- visible quest log rows (for the snapshot); route quests are added by ID
 local function logIDs()
   local ids = {}
-  for _, id in State.LogQuests() do ids[id] = true end
+  -- (the log read whole - no header collapsed - once per log change: its quests are all there are. The walk over
+  -- every step of the plan found nothing more: a snapshot at each level and hand-in walked ~2,700 steps)
+  local rows, quests = logSize()
+  local set = State.LogRead(rows, quests)
+  if set then for id in pairs(set) do ids[id] = true end; return ids end
+  for _, id in State.LogQuests(rows) do ids[id] = true end
   for _, s in ipairs(BeelineData and BeelineData.steps or {}) do if s.q and State.OnQuest(s.q) then ids[s.q] = true end end
   return ids
 end
 State.LogIDs = logIDs
 -- the quests in your log as a set ({ [questID] = true }), read once per log change; nil when the log can't be read whole
 function State.LogSet() if logSet == nil then logSet = readLog() end; return logSet or nil end
+-- the quests in your log and their levels ({ [questID] = level }) as State.LogSet read them, for a reader that walked
+-- the log's rows itself: only while the log is the size it was read at (rows, quests: the caller's own ask, or asked
+-- here) and read by the same game function -> set, levels; or nil: walk the rows
+function State.LogRead(rows, quests)
+  if rows == nil then rows, quests = logSize() end
+  local set = State.LogSet()
+  if set and rows == logRead.rows and quests == logRead.quests and logRead.fn == (C_QuestLog and C_QuestLog.GetInfo) then return set, logLevel end
+end
 -- every quest seen in your log, kept (ns.char.hadQuest): one that is gone from it and not completed was abandoned.
 -- The quest log check needs that to say whose items are left over (UI/LogCheck.lua)
 function State.NoteLog()
@@ -663,14 +690,14 @@ State._settle = settle -- (tests)
 -- (looked again 3 s into a login, with the route's other catch-up: Engine.lua)
 ns.On("FR_LOADED", function() State.knownTaxi = ns.char.knownTaxi or {} end)
 ns.On("TAXI_NODE_STATUS_CHANGED", function() C_Timer.After(0.5, ns.Guard("taxi", State.ScanTaxi)) end)
-ns.On("PLAYER_LOGIN", function() State.RefreshCompleted(); wipe(notDone); refreshSoon(); C_Timer.After(8, function() State.Snapshot("login") end); ns.NewTicker(300, function() State.Snapshot("periodic") end) end)
+ns.On("PLAYER_LOGIN", function() State.RefreshCompleted(); wipe(notDone); wipe(notFlagged); refreshSoon(); C_Timer.After(8, function() State.Snapshot("login") end); ns.NewTicker(300, function() State.Snapshot("periodic") end) end)
 ns.On("QUEST_LOG_UPDATE", logSoon)
 ns.On("UNIT_QUEST_LOG_CHANGED", function(unit) if unit == "player" then logSoon() end end)
 ns.On("QUEST_ACCEPTED", refreshSoon)
 ns.On("QUEST_REMOVED", refreshSoon)
 ns.On("QUEST_TURNED_IN", function(id)
   if id then State.completed[id] = true end
-  wipe(notDone) -- (a hand-in is what makes a quest done - and the ones it supersedes: asked again)
+  wipe(notDone); wipe(notFlagged) -- (a hand-in is what makes a quest done - and the ones it supersedes: asked again)
   refreshSoon()
   C_Timer.After(0.5, function() State.Snapshot("turnin") end)
 end)

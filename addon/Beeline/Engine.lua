@@ -2151,6 +2151,10 @@ function Engine.Compute()
       walkMemo = { list = list, key = key, start = start, taken = taken, found = found, passed = passed, skip = skip, runLen = runLen }
     else walkMemo = {} end
   end
+  -- (the step the walk found, before the floor below moves it on: the remembered walk took the steps up to it as done -
+  -- not the ones after it, passed by the floor's rule below. Checked to the floor's step, a step of a quest in your log
+  -- below the floor read "not done" in the background check every time - the run forgotten and a refresh more)
+  local walkFound = found
   -- (not below your place in the plan: the floor. Only a step of a quest in your log is kept out down there - one you
   -- took up again from the part you passed. A pick-up waiting for a level or room in your log, a hand-in waiting for
   -- its quest, a quest you abandoned come back as before, and hold the floor)
@@ -2227,7 +2231,7 @@ function Engine.Compute()
   if not Engine.noPlace then
     doneRun.list, doneRun.key, doneRun.k, doneRun.step = list, key, runLen, list[runLen]
     doneRun.skipFrom0, doneRun.skipTo0 = skipFrom or 0, skipTo or -1
-    if use and runLen > 0 and not Engine.CHECK_RUN_NOW then checkRun(list, start - 1, memoUsed and found and { from = start, to = found - 1, skip = memoSkip } or nil) end
+    if use and runLen > 0 and not Engine.CHECK_RUN_NOW then checkRun(list, start - 1, memoUsed and found and walkFound and { from = start, to = walkFound - 1, skip = memoSkip } or nil) end
   end
   -- (nothing on the route to do now, only steps that wait - for your level, an earlier quest: done for now. The card
   -- says so and offers your next home bases, rather than a step you can't do)
@@ -2314,8 +2318,11 @@ end
 -- something still to do there on this visit (pick up, work or hand in), names = their quest names, first = its first
 -- step }. A zone you only pass through (no hand-in, a flight path or two) is left out; travel steps belong to no
 -- zone. Up to n visits (default 8). (The card's "why go there" line, the zones panel, the route list's chips)
+-- lastShort: the n-th visit is returned as soon as it is sure to be one - its zone and first step; its quests, names
+-- and grind only as far as the walk went (the card's footer and the route list's chips want only its name: the rest
+-- of its visit was walked, each step's status, for nothing)
 local NO_ZONE_WORK = { fly = true, hearth = true, fp = true, bind = true } -- (trips, and steps of no zone's quests)
-function Engine.ZonesAhead(i, n)
+function Engine.ZonesAhead(i, n, lastShort)
   local list, out = steps(), {}
   n = n or 8
   if not i then i = Engine.PlanAt() or Engine.current or 1 end
@@ -2342,6 +2349,8 @@ function Engine.ZonesAhead(i, n)
       end
       if s.q and s.q > 0 and not cur.seen[s.q] then cur.seen[s.q] = s.name or true; cur.quests = cur.quests + 1; cur.names[#cur.names + 1] = s.name end
       if s.k == "grind" then cur.grind = true end
+      -- (the n-th visit is one now - it has work, and it is not the last one's zone again, which would join that one)
+      if lastShort and #out == n - 1 and (cur.quests > 0 or cur.grind) and not (out[#out] and out[#out].zone == cur.zone) then close(); return out end
     end
   end
   if #out < n then close() end

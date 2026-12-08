@@ -81,11 +81,6 @@ local function card(k)
   c.quests = Style.Text(c, 10, C.dim); c.quests:SetPoint("TOPLEFT", c.lvl, "BOTTOMLEFT", 0, -4); c.quests:SetWidth(W - 160)
   c.go = Style.Button(c, "Route me", 110, 22, function(self) local r = self:GetParent().route; if r then ns.EnterDungeonRoute(r.id); Dungeons.Redraw() end end)
   c.go:SetPoint("RIGHT", c, "RIGHT", -12, -6)
-  -- (level 60: "?" - the trip's long words, the quest list; on hover. Hidden below 60)
-  c.info = Style.Button(c, "?", 22, 22, nil, nil)
-  c.info:SetPoint("RIGHT", c.go, "LEFT", -6, 0)
-  c.info:HookScript("OnEnter", function(self) if self.more then Style.ShowTip(self, self.more) end end)
-  c.info:Hide()
   cards[k] = c
   return c
 end
@@ -159,7 +154,7 @@ function Dungeons.Draw(view)
   view = view or Dungeons.view
   local V = Dungeons.VIEWS[view] or Dungeons.VIEWS.dungeons
   if f.bisHint then f.bisHint:Hide() end
-  for _, c in ipairs(cards) do c.info:Hide(); c.lvl:SetWordWrap(true); c.quests:SetWordWrap(true) end
+  for _, c in ipairs(cards) do c.lvl:SetWordWrap(true); c.quests:SetWordWrap(true) end
   local list, finished, more, prog = Dungeons.List(nil, Dungeons.all, view)
   local yc = 0
   local onDungeon = BeelineData and BeelineData.dungeon

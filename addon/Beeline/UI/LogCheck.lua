@@ -326,30 +326,47 @@ local function row(k)
   if r.title.SetMaxLines then r.title:SetMaxLines(2) end -- (a long title and zone: two lines, "..." past the second)
   r.why = Style.Text(r, 10, C.sub); r.why:SetPoint("TOPLEFT", r.title, "BOTTOMLEFT", 0, -2); r.why:SetWordWrap(true); r.why:SetJustifyH("LEFT"); r.why:SetWidth(W - 2 * PAD - BTNS - 14)
   if r.why.SetMaxLines then r.why:SetMaxLines(2) end
+  rows[k] = r
+  return r
+end
+-- a row's buttons (Abandon, Go, Keep, Bring back): each made the first time the row shows it - most rows (on your
+-- route, a leftover item) show none, and making them all was most of the first open (~90 buttons at level 38)
+local function abandonBtn(r)
+  if r.btn then return end
   r.btn = Style.Button(r, "Abandon", 80, 18, function(self)
     local d = self:GetParent().data; if not d then return end
     local dlg = StaticPopup_Show("BEELINE_ABANDON", d.title); if dlg then dlg.data = { id = d.id, title = d.title, why = self:GetParent().reason } end
   end, "Drop this quest from your log (asks first)")
   r.btn:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-  -- a quest another zone's route has: go there (that zone as home base)
+end
+-- a quest another zone's route has: go there (that zone as home base)
+local function goBtn(r)
+  if r.go then return end
   r.go = Style.Button(r, "Go", 44, 18, function(self)
     local z = self:GetParent().zone; if not (z and ns.Paths and ns.Paths.Pick) then return end
     ns.Paths.Pick({ zone = z.zoneName, route = z }); ns.Window.Hide()
   end, "Make that zone your home base: this quest joins its route")
   r.go:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+end
+local function keepBtn(r)
+  if r.keep then return end
+  abandonBtn(r) -- (Keep sits left of Abandon)
   r.keep = Style.Button(r, "Keep", 44, 18, function(self)
     local d = self:GetParent().data; if not d then return end
     ns.char.keepQuests = ns.char.keepQuests or {}; ns.char.keepQuests[d.id] = true
     LogCheck.Draw(); recount()
   end, "Never suggest dropping this one")
   r.keep:SetPoint("RIGHT", r.btn, "LEFT", -4, 0)
-  -- a quest you said you won't do: changed your mind
+end
+-- a quest you said you won't do: changed your mind
+local function backBtn(r, beside)
+  if beside then abandonBtn(r) end -- (beside Abandon on a quest row: backAt)
+  if r.back then return end
   r.back = Style.Button(r, "Bring back", 74, 18, function(self)
     local d = self:GetParent().data; if not d then return end
     ns.Engine.Unnope(d.id); LogCheck.Draw(); recount()
   end, "Put this quest back on your route - you had said you won't do it")
-  rows[k] = r
-  return r
+  r._backBeside = nil
 end
 
 local function build(panel)
@@ -405,10 +422,16 @@ function LogCheck.Draw()
     put(r.title, string.format("%s[%s] %s|r  |cff8e99ad%s|r", Style.Hex(qc), x.e.level or "?", x.e.title, x.e.zone or ""))
     put(r.why, Style.Hex(c) .. x.why .. "|r")
     local noped = ns.Nope(x.e.id)
-    r.btn:SetShown(x.verdict == "drop" or x.verdict == "offroute"); r.keep:SetShown((x.verdict == "drop" or x.verdict == "offroute") and not noped)
+    local dropish = x.verdict == "drop" or x.verdict == "offroute"
+    if dropish then abandonBtn(r) end
+    if dropish and not noped then keepBtn(r) end
+    if x.zone ~= nil then goBtn(r) end
+    if noped then backBtn(r, true) end
+    if r.btn then r.btn:SetShown(dropish) end
+    if r.keep then r.keep:SetShown(dropish and not noped) end
     r.zone = x.zone
-    r.go:SetShown(x.zone ~= nil)
-    r.back:SetShown(noped and true or false); backAt(r, true)
+    if r.go then r.go:SetShown(x.zone ~= nil) end
+    if r.back then r.back:SetShown(noped and true or false); backAt(r, true) end
     local h = rowHeight(r); r:SetHeight(h)
     place(r, y)
     y = y + h + 2
@@ -428,7 +451,8 @@ function LogCheck.Draw()
     Style.Paint(r.edge, C.muted, 0.9)
     put(r.title, n.name)
     put(r.why, "|cff8c94a8" .. (n.ready and "Finished when you dropped it: its hand-in is off your route" or "Off your route and future plans") .. "|r")
-    r.btn:Hide(); r.keep:Hide(); r.go:Hide() -- (a reused row: no Go left over from a quest row)
+    backBtn(r, false)
+    if r.btn then r.btn:Hide() end; if r.keep then r.keep:Hide() end; if r.go then r.go:Hide() end -- (a reused row: no Go left over from a quest row)
     r.back:Show(); backAt(r, false)
     local h = rowHeight(r); r:SetHeight(h)
     place(r, y)
@@ -452,7 +476,7 @@ function LogCheck.Draw()
     Style.Paint(r.edge, C.muted, 0.9)
     put(r.title, x.name .. (x.count > 1 and ("  |cff8e99adx" .. x.count .. "|r") or ""))
     put(r.why, "|cff8c94a8" .. x.why .. "|r")
-    r.btn:Hide(); r.keep:Hide(); r.back:Hide(); r.go:Hide()
+    if r.btn then r.btn:Hide() end; if r.keep then r.keep:Hide() end; if r.back then r.back:Hide() end; if r.go then r.go:Hide() end
     local h = rowHeight(r); r:SetHeight(h)
     place(r, y)
     y = y + h + 2

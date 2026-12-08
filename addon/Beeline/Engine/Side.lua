@@ -333,7 +333,11 @@ local function logStops()
   end
   table.sort(qs) -- (one order every time: the stops go in the same way after a /reload)
   local levels = {} -- (the game's level for each: its log line)
-  if #qs > 0 then for _, id, lv in State.LogQuests() do levels[id] = tonumber(lv) end end
+  if #qs > 0 then
+    local _, lv = State.LogRead() -- (as read once per log change, while the log is as it was read)
+    if lv then for id, l in pairs(lv) do levels[id] = tonumber(l) end
+    else for _, id, l in State.LogQuests() do levels[id] = tonumber(l) end end
+  end
   local lastFor = {} -- [quest level] = the last step the plan has you at most SIDE_LATE levels above it (one walk per level)
   for _, q in ipairs(qs) do
     ns.MaybeYield()

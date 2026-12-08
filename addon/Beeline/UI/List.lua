@@ -18,8 +18,62 @@ local entries = {} -- { header = text } or { index = i }
 local scrollToCurrentSoon = function() end -- set once scrollToCurrent exists (below)
 local builtFor, builtN   -- the step list (and its length) the entries were made from
 
+-- The entries are made as far as a draw needs them (List.Extend): with done steps hidden, an entry is a step's status
+-- worked out, and the list runs to the plan's end - ~2,600 statuses (50 ms, ~700 calls into the game's quest API the
+-- first time) on every open, for the ~25 rows on screen. The rest is made as you scroll down to it.
+local scan -- the make in progress: { data, hide, cur, planned, i = the next step to look at, lastSec }; nil once at the end
+local function add(i)
+  local data = scan.data
+  local st = data.steps[i]
+  if st.sec ~= scan.lastSec then
+    scan.lastSec = st.sec
+    local sec = data.sections and data.sections[st.sec]
+    -- (the zone once, not after a section titled by it)
+    local named = sec and sec.zone and sec.title:lower():find(sec.zone:lower(), 1, true)
+    entries[#entries + 1] = { header = sec and (sec.title .. ((sec.zone and not named) and ("  |cff8a93a6" .. sec.zone .. "|r") or "")) or "" }
+  end
+  entries[#entries + 1] = { index = i }
+end
+local want = 0
+local function extendPass()
+  local IsDone = ns.Engine.IsDone
+  while scan and #entries < want do
+    local i = scan.i
+    if i > #scan.data.steps then scan = nil; break end
+    scan.i = i + 1
+    local hide, cur = scan.hide, scan.cur
+    local pinned = hide and i == cur and cur ~= scan.planned -- already shown as "Now"
+    if not pinned and not (hide and i ~= cur and IsDone(i)) then add(i) end
+  end
+end
+-- the entries made up to the k-th (fewer at the list's end); the statuses asked in one pass (Engine.ReadPass)
+function List.Extend(k)
+  if scan and #entries < k then want = k; ns.Engine.ReadPass(extendPass) end
+end
+-- how many entries the list has: made to its end, the count; else the ones made and, at most, one a step left and a
+-- header a section left (the scroll thumb's size, until scrolled to the end)
+local restFor, restN, rest -- (per step list: rest[i] = the most entries steps i.. can make, a header at each section change)
+local function total()
+  if not scan then return #entries end
+  local list = scan.data.steps
+  if restFor ~= list or restN ~= #list then
+    restFor, restN, rest = list, #list, {}
+    local n, nextSec = 0, nil
+    for i = #list, 1, -1 do
+      n = n + 1
+      local sec = list[i].sec
+      if i == #list or sec ~= nextSec then n = n + 1 end
+      nextSec = sec
+      rest[i] = n
+    end
+  end
+  return #entries + (rest[scan.i] or 0)
+end
+List.Total = total
+
 local function rebuild()
   wipe(entries)
+  scan = nil
   List.rebuilds = (List.rebuilds or 0) + 1 -- (counted: the list must not be rebuilt on every engine refresh - tests)
   local data = BeelineData
   builtFor, builtN = data and data.steps, data and data.steps and #data.steps
@@ -31,31 +85,14 @@ local function rebuild()
   local hide = ns.db.hideDone ~= false
   -- (not the step you clicked to look at)
   local cur, planned = (ns.Engine.view and ns.Engine.CardAt()) or ns.Engine.Shown(), ns.Engine.planned or ns.Engine.CardAt()
-  local lastSec
-  local function add(i)
-    local st = data.steps[i]
-    if st.sec ~= lastSec then
-      lastSec = st.sec
-      local sec = data.sections and data.sections[st.sec]
-      -- (the zone once, not after a section titled by it)
-      local named = sec and sec.zone and sec.title:lower():find(sec.zone:lower(), 1, true)
-      entries[#entries + 1] = { header = sec and (sec.title .. ((sec.zone and not named) and ("  |cff8a93a6" .. sec.zone .. "|r") or "")) or "" }
-    end
-    entries[#entries + 1] = { index = i }
-  end
-  local from = 1
+  scan = { data = data, hide = hide, cur = cur, planned = planned, i = 1 }
   if hide and cur and planned then
     if cur ~= planned then
       entries[#entries + 1] = { header = "|cff5cdc7aNow|r  |cff8a93a6out of plan order: " .. (ns.Engine.focusWhy == "progress" and "your kills / loot count for it" or ns.Engine.focusWhy == "ready" and "ready to hand in, right here" or "you're at it") .. "|r" }
       entries[#entries + 1] = { index = cur }
       entries[#entries + 1] = { header = "|cffb4bccaNext on your plan|r" }
-      lastSec = nil
     end
-    from = planned
-  end
-  for i = from, #data.steps do
-    local pinned = hide and i == cur and cur ~= planned -- already shown as "Now"
-    if not pinned and not (hide and i ~= cur and ns.Engine.IsDone(i)) then add(i) end
+    scan.i = planned
   end
 end
 
@@ -115,7 +152,7 @@ local function build(panel)
   f:SetScript("OnMouseWheel", function(_, d) List.Scroll(-d * 3) end)
   -- drag it, or click to jump (a drag calls this every frame: drawn only when the top entry moved)
   f.grip = Style.ScrollGrip(f, f.track, f.thumb, function(fr)
-    local o = math.floor(fr * math.max(0, #entries - vis) + 0.5)
+    local o = math.floor(fr * math.max(0, total() - vis) + 0.5)
     if o ~= f.offset then f.offset = o; List.Draw("rows") end
   end)
 end
@@ -186,10 +223,10 @@ local function entryText(e, data)
 end
 
 -- the top entry within the list (the draw pulls it up when the last page has room left: List.DrawRows)
-local function clampOffset() f.offset = math.max(0, math.min(#entries - 1, f.offset)) end
+local function clampOffset() List.Extend(f.offset + 1); f.offset = math.max(0, math.min(#entries - 1, f.offset)) end
 
 function List.Scroll(d)
-  if d > 0 and f.offset + vis >= #entries then return end -- (the last entry on screen already)
+  if d > 0 then List.Extend(f.offset + vis + 1); if f.offset + vis >= #entries then return end end -- (the last entry on screen already)
   f.offset = f.offset + d; clampOffset()
   List.Draw("rows")
 end
@@ -243,7 +280,7 @@ function List.DrawHeader(data)
     -- list for a route with nothing left to tell from
     local legs = {}
     -- (names only: the zones panel says how many)
-    for _, z in ipairs(ns.Engine.ZonesAhead and ns.Engine.ZonesAhead(nil, 5) or {}) do
+    for _, z in ipairs(ns.Engine.ZonesAhead and ns.Engine.ZonesAhead(nil, 5, true) or {}) do
       local name = Style.ShortZone(z.zone)
       if legs[#legs] ~= name then legs[#legs + 1] = name end -- (two spellings of one zone side by side read as one)
     end
@@ -273,7 +310,10 @@ end
 local shown = {} -- (this draw's entries, first count of them: { text, kind, done, h, e }, the tables reused)
 local function fill(data)
   local count, used = 0, 0
-  for j = f.offset + 1, #entries do
+  local j = f.offset
+  while true do
+    j = j + 1
+    if not entries[j] then List.Extend(j); if not entries[j] then break end end
     local text, kind, isDone = entryText(entries[j], data)
     local h = List.TextHeight(text, kind)
     if count > 0 and used + h > room then break end
@@ -290,8 +330,8 @@ function List.DrawRows(data)
   local pw = f:GetWidth() or 0
   setWidth(math.floor((pw > 100 and pw or ns.Window.INNER) - 12 + 0.5))
   local cur = ns.Engine.Shown()
-  local n = #entries
   local count, used = fill(data)
+  local n = total() -- (made to the end when the rows reached it)
   if f.offset + count >= n and f.offset > 0 then
     local o = f.offset
     while o > 0 do
@@ -329,7 +369,10 @@ function List.DrawRows(data)
       Style.Paint(r.hl, C.white, 0.03)
     else
       r.index = e.index; r.icon:Show()
-      Style.ListMark(r.icon, Style.Kind(data.steps[e.index]), s.done)
+      -- (set again only when the mark changed: a texture set is a file looked up for the game)
+      local kind = Style.Kind(data.steps[e.index])
+      local mk = s.done and "done" or kind
+      if r._mark ~= mk then r._mark = mk; Style.ListMark(r.icon, kind, s.done) end
       local c = s.done and C.dim or C.white
       r.text:SetTextColor(c[1], c[2], c[3])
       if e.index == cur then Style.Paint(r.hl, C.gold, 0.16) else Style.Paint(r.hl, C.black, 0) end
@@ -363,7 +406,7 @@ function List.MetaTip()
   return lines
 end
 
-function List.Entries() return entries end   -- for tests
+function List.Entries() List.Extend(math.huge); return entries end   -- for tests (the whole list)
 
 -- scroll so the current step sits in view
 local function scrollToCurrent()
@@ -371,7 +414,14 @@ local function scrollToCurrent()
   local cur = ns.Engine.Shown()
   f.offset = 0
   -- (three entries above it: even all two lines tall, it is on screen; the draw pulls the last page up)
-  for k, e in ipairs(entries) do if e.index == cur then f.offset = math.max(0, k - 4); break end end
+  local k = 0
+  while true do
+    k = k + 1
+    if not entries[k] then List.Extend(k) end
+    local e = entries[k]
+    if not e then break end
+    if e.index == cur then f.offset = math.max(0, k - 4); break end
+  end
 end
 
 scrollToCurrentSoon = function() scrollToCurrent() end
