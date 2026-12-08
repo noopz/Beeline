@@ -244,7 +244,7 @@ function B.PaintItemIcon(b, quality)
 end
 -- a candidate's kind: the game's own icon for it in the slot's art (your class: the class circles)
 B.BADGE_ICON = { run = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", key = "Interface\\Icons\\INV_Misc_Key_14",
-  attune = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", fun = "Interface\\Icons\\INV_Box_PetCarrier_01", finish = "Interface\\GossipFrame\\ActiveQuestIcon" }
+  attune = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", fun = "Interface\\Icons\\INV_Box_PetCarrier_01", finish = "Interface\\Icons\\INV_Misc_Note_01" }
 function B.Badge(parent, size)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(size, size)
@@ -260,7 +260,7 @@ function B.PaintBadge(b, kind)
     if t then b.icon:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles"); b.icon:SetTexCoord(t[1], t[2], t[3], t[4]); return end
   end
   b.icon:SetTexture(B.BADGE_ICON[kind] or B.BADGE_ICON.run)
-  if kind == "finish" then b.icon:SetTexCoord(0, 1, 0, 1) else b.icon:SetTexCoord(ICON[1], ICON[2], ICON[3], ICON[4]) end
+  b.icon:SetTexCoord(ICON[1], ICON[2], ICON[3], ICON[4])
 end
 -- a filter chip: the red panel button, lit while on
 function B.Chip(parent, label, onClick)

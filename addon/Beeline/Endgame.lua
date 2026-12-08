@@ -273,7 +273,9 @@ local function chainCandidate(r, at)
   c.place = zoneOf(c.step)
   distPart(c, c.step, at)
   local verb = (c.track.at or 1) > 1 and "Continue " or "Start "
-  c.headline = verb .. c.short .. (c.place and (" in " .. c.place) or "")
+  -- (the headline is the action; where it is goes on the line under it: "Continue Dreadsteed" over "Burning Steppes")
+  c.headline = verb .. c.short
+  c.where = c.place
   return finishParts(c)
 end
 
@@ -286,8 +288,8 @@ local function finishCandidate(at)
   if n == 0 then return nil end
   local c = { key = "finish", kind = "finish", name = "Finish what's left", parts = {}, items = {}, tags = {} }
   local good, seen = {}, {}
-  -- (what they pay: rep, an attunement, gold - not gear)
-  for _, it in ipairs(b.route) do for _, g in ipairs(it.good or {}) do if not seen[g] and g ~= "an upgrade" then seen[g] = true; good[#good + 1] = g end end end
+  -- (what they pay: rep, an attunement - not gear, and not gold: no gold at 60, a quest's money is no reason to go)
+  for _, it in ipairs(b.route) do for _, g in ipairs(it.good or {}) do if not seen[g] and g ~= "an upgrade" and g ~= "gold" then seen[g] = true; good[#good + 1] = g end end end
   c.parts[#c.parts + 1] = { kind = "log", pts = Endgame.W.logBase, text = "in your log", why = "already in your log: loose ends first" }
   c.parts[#c.parts + 1] = { kind = "quests", pts = Endgame.W.log * n, text = plural(n, "quest"), why = plural(n, "quest") .. " worth finishing" }
   for _, g in ipairs(good) do
@@ -301,10 +303,12 @@ local function finishCandidate(at)
     local pts = -math.min(Endgame.W.farCap, Endgame.W.far * yd / 1000)
     if pts <= -0.5 then c.parts[#c.parts + 1] = { kind = "dist", pts = pts, text = "far: " .. (zone or "away"), why = "far away" } end
   end
-  c.headline = "Finish " .. plural(n, "quest") .. (zone and ((#b.zones == 1 and " in " or ", first in ") .. zone) or "")
+  -- (the headline is the action; where you start goes on the line under it: "Finish 25 quests" over "Winterspring first")
+  c.headline = "Finish " .. plural(n, "quest")
+  c.where = zone and (#b.zones == 1 and ("in " .. zone) or (zone .. " first")) or nil
   c.zones = #b.zones
   finishParts(c)
-  -- (under "Finish 2 quests in ...": not the count again - what they pay, and how many are ready to hand in)
+  -- (under "Finish 2 quests", after where: not the count again - what they pay, and how many are ready to hand in)
   local ready = 0
   for _, it in ipairs(b.route) do if it.ready then ready = ready + 1 end end
   c.pay = {}

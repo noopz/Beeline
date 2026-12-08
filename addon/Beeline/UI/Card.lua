@@ -26,6 +26,83 @@ local function steps() return BeelineData and BeelineData.steps or {} end
 local function section(i) local s = steps()[i]; local secs = BeelineData and BeelineData.sections; return s and secs and secs[s.sec] end
 local plain, legKind, legText = Card.Plain, Card.LegKind, Card.LegText
 
+-- Sizes on the card are measured as it is laid out, never fixed when it was built: a UI pack (DaylightUI) swaps in its
+-- own, bigger fonts, and the game's are wider than the simulator's. At 60 the pick's All picks and I'm done were drawn
+-- over Something else at fixed places. (tests/cardlayout_test.lua lays the card out at x1.25 and x1.4 font sizes.)
+-- the lines font string fs takes as wrapped now (a line's step measured once per font: "Ag", then two of it)
+local lineStep = {}
+function Card.LinesOf(fs)
+  local file, size = fs:GetFont()
+  local k = tostring(file) .. ":" .. tostring(size)
+  local m = lineStep[k]
+  if not m then
+    local t = fs:GetText()
+    fs:SetText("Ag"); local h1 = fs:GetStringHeight() or 0
+    fs:SetText("Ag\nAg"); local h2 = fs:GetStringHeight() or 0
+    fs:SetText(t)
+    m = { h1, math.max(1, h2 - h1) }; lineStep[k] = m
+  end
+  return 1 + math.max(0, math.floor(((fs:GetStringHeight() or 0) - m[1]) / m[2] + 0.5))
+end
+-- n lines at most: cut at a word, with "..." (the last resort: the words are kept short). Laid out again, it starts
+-- from the whole text
+function Card.CapLines(fs, n)
+  local t = fs:GetText() or ""
+  if t == fs.capCut then t = fs.capFull; fs:SetText(t) end
+  fs.capCut, fs.capFull = nil, nil
+  if Card.LinesOf(fs) <= n then return end
+  local words = {}
+  for w in t:gmatch("%S+") do words[#words + 1] = w end
+  local cut = t
+  for k = #words - 1, 1, -1 do
+    cut = table.concat(words, " ", 1, k) .. "..."
+    fs:SetText(cut)
+    if Card.LinesOf(fs) <= n then break end
+  end
+  fs.capCut, fs.capFull = cut, t
+end
+-- a worded button as wide as its words in the font it has now (pad: the room around them, kept from the first fit)
+function Card.Fit(b, pad)
+  if pad then b.fitPad = pad end
+  local sw = b.label and b.label:GetStringWidth() or 0
+  if sw > 0 then b:SetWidth(math.ceil(sw) + (b.fitPad or 16)) end
+end
+-- a row of buttons in parent from x0 at y (main: left to right, onto a new line at right, the row's right edge) and
+-- quiet links at its right end - on a line of their own under it when they don't fit; -> the y under it all
+function Card.LinkRow(parent, x0, y, right, main, links, h)
+  if not right or right <= 0 then right = (f:GetWidth() or ns.db.cardWidth) - PAD - LPAD end
+  local x, any = x0, false
+  for _, b in ipairs(main) do
+    if b:IsShown() then
+      local w = b:GetWidth()
+      if any and x + w > right then y = y + h + 4; x = x0 end
+      b:ClearAllPoints(); b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+      x = x + w + 6; any = true
+    end
+  end
+  local shown, lw = {}, 0
+  for _, b in ipairs(links) do if b:IsShown() then shown[#shown + 1] = b; lw = lw + b:GetWidth() + (#shown > 1 and 4 or 0) end end
+  if #shown == 0 then return y + (any and h or 0) end
+  local lh = shown[1]:GetHeight()
+  if not any or x - 6 + 12 + lw <= right then
+    local rx = right
+    for k = #shown, 1, -1 do
+      local b = shown[k]
+      b:ClearAllPoints(); b:SetPoint("TOPLEFT", parent, "TOPLEFT", rx - b:GetWidth(), -(y + math.floor((h - lh) / 2)))
+      rx = rx - b:GetWidth() - 4
+    end
+    return y + h
+  end
+  y, x = y + h + 4, x0
+  for k, b in ipairs(shown) do
+    local w = b:GetWidth()
+    if k > 1 and x + w > right then y = y + lh + 2; x = x0 end
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    x = x + w + 10
+  end
+  return y + lh
+end
+
 local function build()
   PAD = Style.M.cardPad; Card.PAD = PAD -- (the skin's margin: Style.UseSkin ran before this)
   RAILW, LPAD = 0, PAD; Card.RAILW, Card.LPAD = RAILW, LPAD -- (the rail's room: Card.ApplyRail, once the card is built)
@@ -83,27 +160,27 @@ local function build()
   -- your next start of the trip (Engine.Later; not a skip - Undo brings it back). A worded button in the tool row, left
   -- of the quest icons; its tooltip names the trip
   cur.later = Style.Button(cur, "Later", 40, Card.TOOL, function() ns.Engine.Later(ns.Engine.Shown and ns.Engine.Shown()) end, nil, C.sub, 10)
-  cur.later:SetWidth(math.ceil(cur.later.label:GetStringWidth()) + 12)
+  Card.Fit(cur.later, 12)
   cur.later:HookScript("OnEnter", function(self) Style.ShowTip(self, Card.LaterTip()) end)
   cur.later:Hide()
   -- a quest newer than the original game: a short tag, its meaning on hover
   cur.fq = Style.Button(cur, "Forever Quest", 84, 14, function() end, "Added by WoW Forever. If the giver has nothing for you, it drops off your route by itself.", C.forever, 10)
-  cur.fq:SetWidth(cur.fq.label:GetStringWidth() + 12)
+  Card.Fit(cur.fq, 12)
   cur.fq:Hide()
   -- a chain-start step spliced in for a zone you picked: you can say no (Stitch.Refuse)
   cur.noChain = Style.Button(cur, "skip chain start", 90, 14, function() local s = steps()[ns.Engine.Shown() or 0]; if s and s.chainStart and ns.Stitch then ns.Stitch.Refuse(s.chainStart) end end, "Take this chain start off your route. It won't be added again.", C.dim, 10)
-  cur.noChain:SetWidth(cur.noChain.label:GetStringWidth() + 10)
+  Card.Fit(cur.noChain, 10)
   cur.noChain:Hide()
   -- the card switched you to a zone you're ready for (ns.Ready): "Off to Mount Hyjal" and Stay, a row under the headline
   cur.readyLine = Style.Text(cur, 11, C.gold)
   cur.readyStay = Style.Button(cur, "Stay", 50, 16, function() if ns.Ready then ns.Ready.Stay() end end, "Keep your plan's place. Asked again at your next level.", C.dim, 10)
-  cur.readyStay:SetWidth(math.ceil(cur.readyStay.label:GetStringWidth()) + 16)
+  Card.Fit(cur.readyStay, 16)
   cur.readyLine:Hide(); cur.readyStay:Hide()
   -- an elite quest near you (ns.Elite): Yes / Skip under the question
   cur.eliteGroup = Style.Button(cur, "Yes", 50, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Yes(e.q) end end, "Add it to your route: where to pick it up, do it and hand it in.", C.good, 11)
-  cur.eliteGroup:SetWidth(math.ceil(cur.eliteGroup.label:GetStringWidth()) + 18)
+  Card.Fit(cur.eliteGroup, 18)
   cur.eliteSkip = Style.Button(cur, "Skip", 50, 18, function() local e = cur.elite; if e and ns.Elite then ns.Elite.Skip(e.q, e.name) end end, "Not this level. Held, you can drop it from your log too.", C.dim, 11)
-  cur.eliteSkip:SetWidth(math.ceil(cur.eliteSkip.label:GetStringWidth()) + 18)
+  Card.Fit(cur.eliteSkip, 18)
   cur.eliteGroup:Hide(); cur.eliteSkip:Hide()
   cur.bars = {}
   cur.heads = {} -- the dungeon state's quest names, one above each quest's bars
@@ -679,6 +756,7 @@ layoutCard = function()
   if cur.map:IsShown() then toolW = Card.MAP_W; tx = Card.MAP_W + Card.TOOL_GAP end
   for _, b in ipairs({ cur.notOffered, cur.nope, cur.later }) do
     if b:IsShown() then
+      if b == cur.later then Card.Fit(b) end
       b:ClearAllPoints(); b:SetPoint("TOPRIGHT", cur, "TOPRIGHT", -tx, -18)
       toolW = tx + (b == cur.later and b:GetWidth() or Card.TOOL); tx = toolW + Card.TOOL_GAP
     end
@@ -688,7 +766,8 @@ layoutCard = function()
   -- (the level 60 pick has no distance: its headline takes the whole line)
   local wide = inner - x0 - ((cur.six == "pick") and 0 or DIST_W) - 4
   cur.titleText:SetWidth(wide)
-  if (cur.titleText:GetStringWidth() or 0) > wide then cur.titleText:SetWidth(inner - x0 - math.max(DIST_W, toolW) - 4) end
+  if cur.six ~= "pick" and (cur.titleText:GetStringWidth() or 0) > wide then cur.titleText:SetWidth(inner - x0 - math.max(DIST_W, toolW) - 4) end
+  Card.CapLines(cur.titleText, 2)
   local past = toolW > 0 and cur.titleText:GetStringHeight() + 4 >= 18 + Card.TOOL
   cur.detail:SetWidth(inner - x0 - math.max(44, past and 0 or toolW + 6)); cur.note:SetWidth(inner - x0)
   local y = cur.titleText:GetStringHeight() + 4 + ((cur.detail:GetText() or "") ~= "" and cur.detail:GetStringHeight() or 0)
@@ -711,30 +790,32 @@ layoutCard = function()
     y = y + LINK_H
   end
   if cur.eliteSkip:IsShown() then
-    y = y + 8
-    local first = cur.eliteGroup:IsShown() and cur.eliteGroup or cur.eliteSkip
-    first:ClearAllPoints(); first:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
-    if first ~= cur.eliteSkip then cur.eliteSkip:ClearAllPoints(); cur.eliteSkip:SetPoint("LEFT", first, "RIGHT", 8, 0) end
-    y = y + 18
+    Card.Fit(cur.eliteGroup, 18); Card.Fit(cur.eliteSkip, 18)
+    y = Card.LinkRow(cur, x0, y + 8, inner, { cur.eliteGroup, cur.eliteSkip }, {}, 18)
   end
   if cur.readyStay:IsShown() then
     y = y + 7
+    Card.Fit(cur.readyStay, 16)
+    -- (Stay right of the line when both fit, else under it)
+    local lw = cur.readyLine:GetStringWidth() or 0
     cur.readyLine:ClearAllPoints(); cur.readyLine:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -(y + 2))
-    cur.readyStay:ClearAllPoints(); cur.readyStay:SetPoint("LEFT", cur.readyLine, "RIGHT", 8, 0)
-    y = y + 16
-  end
-  local prevLink = nn:IsShown() and nn or nil
-  for _, tagBtn in ipairs({ cur.fq, cur.noChain }) do
-    if tagBtn:IsShown() then
-      tagBtn:ClearAllPoints()
-      if prevLink then tagBtn:SetPoint("LEFT", prevLink, "RIGHT", 8, 0)
-      else
-        y = y + 7
-        tagBtn:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
-        y = y + LINK_H
-      end
-      prevLink = tagBtn
+    cur.readyStay:ClearAllPoints()
+    if x0 + lw + 8 + cur.readyStay:GetWidth() <= inner then
+      cur.readyLine:SetWidth(0); cur.readyStay:SetPoint("LEFT", cur.readyLine, "RIGHT", 8, 0)
+      y = y + 16
+    else
+      cur.readyLine:SetWidth(inner - x0)
+      y = y + 2 + cur.readyLine:GetStringHeight() + 4
+      cur.readyStay:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
+      y = y + 16
     end
+  end
+  -- (the tags after "not now" on its line, onto the next when they don't fit)
+  local tags = {}
+  for _, tagBtn in ipairs({ cur.fq, cur.noChain }) do if tagBtn:IsShown() then Card.Fit(tagBtn); tags[#tags + 1] = tagBtn end end
+  if #tags > 0 then
+    if nn:IsShown() then y = y - LINK_H; table.insert(tags, 1, nn) else y = y + 7 end
+    y = Card.LinkRow(cur, x0, y, inner, tags, {}, LINK_H)
   end
   if (cur.note:GetText() or "") ~= "" then
     cur.note:ClearAllPoints(); cur.note:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -(y + 7))

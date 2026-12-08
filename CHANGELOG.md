@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.2 - 2026-12-07
+- Card: buttons are now sized and placed to fit their words, so they no longer overlap with bigger fonts or UI addons. On the level 60 card, "All picks" and "I'm done" used to draw over "Something else". When a row doesn't fit, the small links go on their own line.
+- Level 60 card: the headline is just the action, such as "Finish 25 quests", "Run Blackrock Depths" or "Continue Dreadsteed", and the place goes on the line under it. Headlines never take more than two lines. The stray word "gold" is gone, and the log pick shows a check mark instead of a question mark.
+
 ## 3.20.1 - 2026-12-07
 - Card in a dungeon: one short line, such as "No quests from your log in here" or "1 quest to do in here - 1 done". Quests you never picked up and the ones already done are behind "?". Inside a dungeon, the rows under the card only show work you can do in there.
 - Card: shorter lines in several other places:

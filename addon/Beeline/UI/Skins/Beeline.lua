@@ -193,9 +193,9 @@ function S.PaintItemIcon(b, quality)
   b.edge:SetVertexColor(r, g, bl, 1)
 end
 -- a candidate's kind (Endgame.lua: run, key, attune, class, fun, finish) as a badge: our glyph on a disc in
--- its colour
+-- its colour (your log: the check, never the hand-in "?" - on the card it read as a placeholder)
 S.BADGE = { run = { "icon-kill", "mob" }, key = { "icon-key", "gold" }, attune = { "icon-accept", "gold" }, class = { "icon-train", "good" },
-  fun = { "icon-star", "lilac" }, finish = { "icon-turnin", "blue" } }
+  fun = { "icon-star", "lilac" }, finish = { "icon-check", "blue" } }
 function S.Badge(parent, size)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(size, size)

@@ -51,11 +51,11 @@ function Card.BuildFooter(frame)
   -- (Engine.SetFinishing); "Log" opens the log's overview - the zones left and the drop advice (ClearLog.Review)
   f.finish = Style.Button(f, "What now?", 80, 18, function() ns.Engine.SetFinishing(false) end,
     "Stop finishing what's left and go back to the level 60 choices.")
-  f.finish:SetWidth(math.ceil(f.finish.label:GetStringWidth()) + 20)
+  Card.Fit(f.finish, 20)
   f.finish:Hide()
   f.review = Style.Button(f, "Log", 50, 18, function() ns.ClearLog.Review(true) end,
     "Your log: the zones left, and the quests not worth doing.")
-  f.review:SetWidth(math.ceil(f.review.label:GetStringWidth()) + 20)
+  Card.Fit(f.review, 20)
   f.review:Hide()
   -- on a dungeon route or side trip: the way back to your plan, always on the card (the side rail's top button too)
   f.leave = Style.Button(f, "Back to plan", 100, 18, function() ns.LeaveDungeonRoute() end,
@@ -243,6 +243,8 @@ function Card.LayoutFooter(top)
     row:SetShown(v and true or false)
     if v then
       local h = sp.set(row, v) or 22
+      -- (its worded button as wide as its words in the font it has now: Card.Fit)
+      for _, k in ipairs({ "go", "ok" }) do local b = row[k]; if b and b.label and b:IsShown() then Card.Fit(b, 16) end end
       row:ClearAllPoints(); row:SetPoint("TOPLEFT", f, "TOPLEFT", Card.LPAD, -top); row:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
       top = top + h
     end
@@ -260,23 +262,22 @@ function Card.LayoutFooter(top)
   local viewing = ns.Engine.view ~= nil
   f.ret:SetShown(viewing)
   f.doThis:SetShown(viewing)
+  local right = (f:GetWidth() or ns.db.cardWidth) - PAD
   if viewing then
-    f.ret:ClearAllPoints(); f.ret:SetPoint("TOPLEFT", Card.LPAD, -top)
-    f.doThis:ClearAllPoints(); f.doThis:SetPoint("LEFT", f.ret, "RIGHT", 6, 0)
-    top = top + 24
+    Card.Fit(f.ret, 20); Card.Fit(f.doThis, 20)
+    top = Card.LinkRow(f, Card.LPAD, top, right, { f.ret, f.doThis }, {}, 18) + 6
   end
   -- level 60, clearing your log: "What now?" and "Log" (not on the What now? card or the log's overview: their own rows)
   local fin = ns.Engine.Finishing()
   local showFin = not viewing and fin and not cur.celebrate and not cur.six and true or false
   f.finish:SetShown(showFin); f.review:SetShown(showFin)
   if showFin then
-    f.finish:ClearAllPoints(); f.finish:SetPoint("TOPLEFT", Card.LPAD, -top)
-    f.review:ClearAllPoints(); f.review:SetPoint("LEFT", f.finish, "RIGHT", 6, 0)
-    top = top + 24
+    Card.Fit(f.finish); Card.Fit(f.review)
+    top = Card.LinkRow(f, Card.LPAD, top, right, { f.finish, f.review }, {}, 18) + 6
   end
   local trip = BeelineData and BeelineData.dungeon and not viewing and not showFin
   f.leave:SetShown(trip and true or false)
-  if trip then f.leave:ClearAllPoints(); f.leave:SetPoint("TOPLEFT", Card.LPAD, -top); top = top + 24 end
+  if trip then Card.Fit(f.leave, 20); f.leave:ClearAllPoints(); f.leave:SetPoint("TOPLEFT", Card.LPAD, -top); top = top + 24 end
   f.dropY = -top - 2
   local undo = Card.UndoShown()
   f.undo:SetShown(undo)

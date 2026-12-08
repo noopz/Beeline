@@ -1,12 +1,13 @@
 -- The card at level 60. No time anywhere ("at 60 you're bored"): counts, places and plain reasons only. As while
 -- leveling, the card is one thing to do:
---   the pick   - Endgame.lua's best candidate, held until it's done (card commitment): the headline is the action and
---                its place ("Run Scholomance", "Finish 2 quests in Western Plaguelands", "Continue Dreadsteed in
---                Burning Steppes"), one line under it with at most three payoffs ("Skeleton Key step - 3 upgrades -
+--   the pick   - Endgame.lua's best candidate, held until it's done (card commitment): the headline is the action, two
+--                lines at most ("Run Scholomance", "Finish 25 quests", "Continue Dreadsteed"), one line under it: where
+--                ("Winterspring first", "Burning Steppes") and at most three payoffs ("Skeleton Key step - 3 upgrades -
 --                Dreadsteed step"), a strip of the items it pays (the game's icons; hover: the game's tooltip with the
 --                compare tooltip), Go (its trip, or your log's quests) and Something else (the next-best pick). Why this
 --                one is behind the header's "?" (Card.PickHelp); every pick ranked is in the Level 60 window ("All
---                picks"); "I'm done" tucks the card away.
+--                picks"); "I'm done" tucks the card away. All picks and I'm done are quiet links at the right of Go's row,
+--                or on a line of their own under it when they don't fit (sizes measured as laid out: a UI pack's fonts).
 --   Clear my log (ClearLog.reviewing: right after you start it, and from the footer's Log button) - the zones to do and
 --                how many quests each, then "Drop these?": a row per quest not worth it, its reason, Keep and Drop;
 --                Go (on to the route) and Undo (the last Keep or Drop).
@@ -70,7 +71,7 @@ local function icon(k)
   cur.pickIcons[k] = b
   return b
 end
-local function fit(b, pad) b:SetWidth(math.ceil(b.label:GetStringWidth()) + pad) end
+local function fit(b, pad) return Card.Fit(b, pad) end -- (UI/Card.lua: as wide as its words now)
 
 -- the frames, made with the card
 function Card.BuildSixty(frame)
@@ -120,16 +121,17 @@ function Card.FillPick(title, detail, look)
   end
   look(Style.BadgeColor(c.kind), Style.BadgeGlyph(c.kind))
   title:SetText(c.headline)
-  -- (one line: the payoffs that fit, strongest first - the rest are behind the "?")
+  -- (one line: where, then the payoffs that fit, strongest first - the rest are behind the "?")
   local room = (f:GetWidth() or ns.db.cardWidth) - Card.PAD - (Card.LPAD or Card.PAD) - 94
   detail:SetWidth(0)
   local n0 = #c.pay
   repeat
     local parts = {}
-    for k = 1, n0 do parts[k] = c.pay[k] end
+    if c.where then parts[1] = c.where end
+    for k = 1, n0 do parts[#parts + 1] = c.pay[k] end
     detail:SetText(table.concat(parts, Card.PICK_SEP))
     n0 = n0 - 1
-  until n0 < 1 or (detail:GetStringWidth() or 0) <= room
+  until n0 < (c.where and 0 or 1) or (detail:GetStringWidth() or 0) <= room
   local n = math.min(#c.items, ns.Endgame.ICONS)
   for k = 1, n do
     local it = c.items[k]
@@ -200,7 +202,7 @@ function Card.LayoutSixty(cur, x0, y)
   each(cur, function(x) x:SetShown(x.sixWant == true and not col) end)
   if not cur.six or col then return y end
   if cur.six == "pick" then
-    -- the payout strip, then Go and Something else, the quiet links at the right
+    -- the payout strip, then Go and Something else, the quiet links at the right (or under them: Card.LinkRow)
     local icons = cur.pickIcons or {}
     local x, any = x0, false
     for _, b in ipairs(icons) do
@@ -212,14 +214,8 @@ function Card.LayoutSixty(cur, x0, y)
     end
     if any then y = y + Card.PICK_ICON end
     y = y + 10
-    local left = cur.pickGo:IsShown() and cur.pickGo or nil
-    if left then
-      cur.pickGo:ClearAllPoints(); cur.pickGo:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
-      if cur.pickElse:IsShown() then cur.pickElse:ClearAllPoints(); cur.pickElse:SetPoint("LEFT", cur.pickGo, "RIGHT", 6, 0) end
-    end
-    cur.pickDone:ClearAllPoints(); cur.pickDone:SetPoint("TOPRIGHT", cur, "TOPRIGHT", 0, -(y + 2))
-    if cur.pickAll:IsShown() then cur.pickAll:ClearAllPoints(); cur.pickAll:SetPoint("RIGHT", cur.pickDone, "LEFT", -4, 0) end
-    return y + 20
+    for _, b in ipairs({ cur.pickGo, cur.pickElse, cur.pickAll, cur.pickDone }) do fit(b) end
+    return Card.LinkRow(cur, x0, y, cur:GetWidth(), { cur.pickGo, cur.pickElse }, { cur.pickAll, cur.pickDone }, 20)
   end
   local lines = cur.sixLines or {}
   local first = true
@@ -245,9 +241,8 @@ function Card.LayoutSixty(cur, x0, y)
   end
   if cur.sixGo:IsShown() then
     y = y + 10
-    cur.sixGo:ClearAllPoints(); cur.sixGo:SetPoint("TOPLEFT", cur, "TOPLEFT", x0, -y)
-    if cur.sixUndo:IsShown() then cur.sixUndo:ClearAllPoints(); cur.sixUndo:SetPoint("LEFT", cur.sixGo, "RIGHT", 8, 0) end
-    y = y + 18
+    fit(cur.sixGo); fit(cur.sixUndo)
+    y = Card.LinkRow(cur, x0, y, cur:GetWidth(), { cur.sixGo, cur.sixUndo }, {}, 18)
   end
   return y
 end
