@@ -731,7 +731,7 @@ local function planTrip(from, to, opts, G)
   local spells = not ground and not (opts and opts.spells == false)
   for _, sp in ipairs(Travel.SPELLS) do
     local v = idx["dock-" .. sp.dock]
-    if v and spells and sp.class == myClass and myLevel >= (sp.level or 1) and forSide(sp.faction, side) and N[v].m ~= from.m then push(1, { v, (sp.cast or 10) + Travel.HEARTH_LOAD, "spell" }); N[v].spellSay = sp.say end
+    if v and spells and sp.class == myClass and myLevel >= (sp.level or 1) and forSide(sp.faction, side) and N[v].m ~= from.m and Travel.SpellKnown(sp) then push(1, { v, (sp.cast or 10) + Travel.HEARTH_LOAD, "spell" }); N[v].spellSay = sp.say end
   end
   -- your hearthstone, when it is ready: from wherever you are to your inn - the cast, the load screen and its cooldown's
   -- price (Travel.HearthValue), so it wins only when it saves at least that much
@@ -1000,6 +1000,15 @@ end
 -- frame, many repeated). Nothing a trip depends on changes within a frame but what the key holds (the graph stands for
 -- level, faction, race, class, speed, flight paths and piers; the hearthstone's state is its own part). Callers
 -- change the legs they get (the card appends to the first leg's text): each gets a copy.
+-- a class teleport counts only when the game says you know it: Teleport: Moonglade comes from a druid class quest, the
+-- mage ones from a trainer - the level alone sent a druid who never did the quest to cast it (GitHub issue 3). A
+-- client that can't say (no IsPlayerSpell / IsSpellKnown) keeps the old rule: the level.
+function Travel.SpellKnown(sp)
+  if not sp.spell then return true end
+  local known
+  if IsPlayerSpell then known = ns.Is(IsPlayerSpell, sp.spell) elseif IsSpellKnown then known = ns.Is(IsSpellKnown, sp.spell) else return true end
+  return known and true or false
+end
 local frameMemo, frameAt, frameInn = {}, nil, nil
 local planEnv = {}
 local function copyLegs(legs)
