@@ -19,9 +19,10 @@ function Engine.StepsChanged(list) if list then list._gen = (list._gen or 0) + 1
 Engine._keyCache = setmetatable({}, { __newindex = function(_, list) Engine.StepsChanged(list) end })
 -- Ticks and skips are stored against the step itself, not its number: kind + quest + what it targets, plus which
 -- occurrence it is. Regenerating the route shifts step numbers; these keys stay on the same step.
+-- (list: another route's steps - Where to? reads a zone's route's ticks before you pick it; default the route you're on)
 local keyCache = setmetatable({}, { __mode = "k" })
-function Engine.Key(i)
-  local list = steps()
+function Engine.Key(i, list)
+  list = list or steps()
   local c = keyCache[list]
   if not c or c.gen ~= (list._gen or 0) then
     c = { gen = list._gen or 0 }; local seen = {}
@@ -140,17 +141,18 @@ end
 -- planned run of the same dungeon later stays to do. The mark carries the plan's stamp: a new plan made after the
 -- run (drops still missing) has a run of its own to do
 local function planStamp() return (BeelinePlan and BeelinePlan.generated) or (BeelineData and BeelineData.id) or 0 end
-local function ran(i) local v = ns.char.ranRun and ns.char.ranRun[key(i)]; return v ~= nil and v == planStamp() end
+local function ran(i, list) local v = ns.char.ranRun and ns.char.ranRun[Engine.Key(i, list)]; return v ~= nil and v == planStamp() end
 -- the Run step an inside objective belongs to: the nearest one before it for that dungeon
-local function runFor(j, name)
-  local list = steps()
+local function runFor(j, name, list)
+  list = list or steps()
   for i = j - 1, 1, -1 do local d = Engine.RunDungeon(list[i]); if d and Engine.SamePlace(d, name) then return i end end
 end
 -- an inside objective (step j) waits for now: its run is done or skipped, and you're not in that dungeon
-function Engine.DungeonLater(name, j)
+-- (list, skips: another route's steps and its skips - Engine.ObjState for a route you're not on)
+function Engine.DungeonLater(name, j, list, skips)
   if not name or Engine.InDungeon(name) then return false end
-  local r = j and runFor(j, name)
-  return r and (ran(r) or ns.char.skipped[key(r)] or false) or false
+  local r = j and runFor(j, name, list)
+  return r and (ran(r, list) or (skips or ns.char.skipped)[Engine.Key(r, list)] or false) or false
 end
 local function recordDungeon()
   local name = ns.Dungeon.Here() -- which dungeon, by its instance id or the game's name for it (Dungeon.lua)
@@ -1358,38 +1360,63 @@ end
 local PVP = ns.PVP_QUESTS -- (PvpQuests.lua loads before this file: one table, read per step)
 -- steps whose status was worked out, ever (the perf battery counts them per moment, tests/_perf.lua "status")
 Engine.statusN = 0
-local function statusRaw(i)
-  Engine.statusN = Engine.statusN + 1
-  local s = steps()[i]
-  if not s then return "done" end
-  local id = key(i)
-  if ns.char.manualDone[id] or ns.char.skipped[id] then return "done" end
-  -- clearing your log at 60 (ClearLog.lua): only its stops, of quests still in your log
-  if Engine.finishNow and not (s.clearLog and s.q and State.OnQuest(s.q)) then return "done" end
-  local want = ns.char.want ~= nil and ns.char.want == id -- (the step you made yours: Engine.DoThis)
+-- Off the route whatever kind of step it is and wherever it stands: ticked done or skipped by hand (ticks, skips: the
+-- tick tables of the route the step is on - ns.char.progress[route id]; id: its Engine.Key there), not doing, an elite,
+-- not offered, an NPC hostile to you, a profession you lack, a battleground's. statusRaw's first rules, and Where to?'s
+-- (Zones.lua questsLeft asks them of a zone's route before you pick it: one set of rules, so a zone is never offered for
+-- a quest the card would show done there)
+function Engine.StepGone(s, id, ticks, skips)
+  if (ticks and ticks[id]) or (skips and skips[id]) then return true end
   -- (a pick-up you skipped on another route: the quest is skipped, whichever route shows it - Engine.Skip)
-  if s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and not State.OnQuest(s.q) then return "done" end
-  if s.q and ns.Nope(s.q) then return "done" end -- you said you're not doing this quest
+  if s.k == "accept" and s.q and ns.char.skipQ and ns.char.skipQ[s.q] and not State.OnQuest(s.q) then return true end
+  if s.q and ns.Nope(s.q) then return true end -- you said you're not doing this quest
   -- an elite quest is no plan step: optional, the card asks about it near you (ns.Elite) - until you say Yes
-  if s.q and not s.clearLog and ns.Elite and ns.Elite.OffPlan(s.q, s) then return "done" end
-  if s.side and s.away and s.k == "accept" then return "done" end -- a side quest offered at its giver, and you walked on (Engine.SideOffer)
+  if s.q and not s.clearLog and ns.Elite and ns.Elite.OffPlan(s.q, s) then return true end
+  if s.side and s.away and s.k == "accept" then return true end -- a side quest offered at its giver, and you walked on (Engine.SideOffer)
   -- the game did not offer it to you (Availability.lua): off the route until you level up or it is offered
-  if s.q and ns.Avail and ns.Avail.Unavailable(s.q) and not State.OnQuest(s.q) and not State.IsCompleted(s.q) then return "done" end
+  if s.q and ns.Avail and ns.Avail.Unavailable(s.q) and not State.OnQuest(s.q) and not State.IsCompleted(s.q) then return true end
   -- the NPC is unfriendly or hostile to you (Avail.ReadUnit, the game's own reaction): no pick-up from them and no hand-in
   -- to them can be done, whatever the quest data knows of reputations (an empty table when none: one look)
   if s.npc then
     local av = BeelineChar and BeelineChar.avail -- (Availability's record)
     local G = av and av.giver
     local g = G and G[s.npc]
-    if g and g.hostile and (s.k == "accept" or s.k == "turnin") then return "done" end
+    if g and g.hostile and (s.k == "accept" or s.k == "turnin") then return true end
   end
   -- (one in your log that needs a profession you don't have - ore to mine, a herb to pick: its work and its hand-in
   -- are off your route until it's finished, e.g. you bought the ore)
   if s.q and (s.k == "obj" or s.k == "turnin") and ns.Avail and ns.Avail.Needs and State.OnQuest(s.q) and not State.QuestReady(s.q)
-    and ns.Avail.Needs(s.q) then return "done" end
+    and ns.Avail.Needs(s.q) then return true end
   -- a battleground quest (Avail.Pvp: its marks come from PvP matches): not its pick-up, its objectives or a trip to its
   -- hand-in - only that hand-in, once the quest is finished in your log (you played the matches)
-  if s.q and PVP and PVP[s.q] and not (s.k == "turnin" and State.OnQuest(s.q) and (State.Quest(s.q) or {}).complete) then return "done" end
+  if s.q and PVP and PVP[s.q] and not (s.k == "turnin" and State.OnQuest(s.q) and (State.Quest(s.q) or {}).complete) then return true end
+  return false
+end
+-- An objective step's status by its own quest (statusRaw's rules for one, after Engine.StepGone and the route-wide cuts):
+-- done, blocked (not in your log), todo, later (inside a dungeon run you did or skipped), wait (red to you). i: its
+-- number in list (default the route you're on), skips: that route's skips - Where to? asks it of a zone's route
+function Engine.ObjState(s, i, list, skips)
+  if State.IsCompleted(s.q) then return "done" end
+  if not State.OnQuest(s.q) then return "blocked" end
+  if State.QuestReady(s.q) then return "done" end
+  -- work the quest data has no place for (s.unknown): done only when the quest is ready - no live objective is
+  -- matched to it (its words are the quest text's, not an objective's). Skip passes it: the hand-in then waits
+  if s.unknown then return "todo" end
+  local o = Engine.ObjectiveFor(s)
+  if o and o.finished then return "done" end
+  if Engine.DungeonLater(Engine.InsideOf(s), i, list, skips) then return "later" end
+  if Engine.TooHigh(s) then return "wait" end
+  return "todo"
+end
+local function statusRaw(i)
+  Engine.statusN = Engine.statusN + 1
+  local s = steps()[i]
+  if not s then return "done" end
+  local id = key(i)
+  if Engine.StepGone(s, id, ns.char.manualDone, ns.char.skipped) then return "done" end
+  -- clearing your log at 60 (ClearLog.lua): only its stops, of quests still in your log
+  if Engine.finishNow and not (s.clearLog and s.q and State.OnQuest(s.q)) then return "done" end
+  local want = ns.char.want ~= nil and ns.char.want == id -- (the step you made yours: Engine.DoThis)
   -- far below you and not in your log: off the route (all its steps), the same cut the planner makes - so a plan made
   -- for someone lower (the built-in plan from level 1, or yours after a dungeon run) passes over what you've outgrown,
   -- and a trip to a zone with nothing left for you is passed too (the "went ahead" rule below)
@@ -1461,17 +1488,7 @@ local function statusRaw(i)
     end
     return "todo"
   elseif k == "obj" then
-    if State.IsCompleted(s.q) then return "done" end
-    if not State.OnQuest(s.q) then return "blocked" end
-    if State.QuestReady(s.q) then return "done" end
-    -- work the quest data has no place for (s.unknown): done only when the quest is ready - no live objective is
-    -- matched to it (its words are the quest text's, not an objective's). Skip passes it: the hand-in then waits
-    if s.unknown then return "todo" end
-    local o = Engine.ObjectiveFor(s)
-    if o and o.finished then return "done" end
-    if Engine.DungeonLater(Engine.InsideOf(s), i) then return "later" end
-    if Engine.TooHigh(s) then return "wait" end
-    return "todo"
+    return Engine.ObjState(s, i)
   elseif k == "grind" then
     local lvl = UnitLevel("player")
     if lvl > (s.level or 0) or (lvl == (s.level or 0) and UnitXP("player") >= (s.xp or 0)) then return "done" end
@@ -2791,6 +2808,7 @@ local function markDone(i)
   ns.char.manualDone[id] = true
   remember("done", { id })
   Engine.view = nil
+  if ns.ZoneCountsTicked then ns.ZoneCountsTicked(BeelineData) end -- (Where to?'s count of this route: a step ticked done is nothing left there)
   Engine.Refresh()
 end
 -- you clicked done (the card's check, a slash command): Learn.lua records it as "ticked by hand"

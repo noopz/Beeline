@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.20.7 - 2026-12-08
+- Fixed: Where to? sometimes offered a zone that had nothing left for you. Picking it left the card empty. This happened when the zone's only work was a quest the card had already put off (for example Look To The Stars in Duskwood, or Grimtotem Spying in Thousand Needles), or objectives you had ticked done or skipped yourself. Zones are now offered only for work the card would actually give you there.
+
 ## 3.20.6 - 2026-12-08
 - Fixed: the card told druids to cast Teleport: Moonglade before they had learned it. The spell comes from a druid class quest, not from reaching level 10. Trips now use a class teleport only when the game says you know it. The same goes for mage city teleports, which you buy from a trainer.
 

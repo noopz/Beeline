@@ -192,6 +192,14 @@ end
 -- and Undo too - a skipped pick-up cuts its chain, Engine.ChainCut)
 local zcMemo, zcAt, zcGen = nil, {}, 0 -- (ns.ZoneChoices's, below)
 function ns.ZoneCountsChanged() leftCache = {}; wallCache = {}; zcGen = zcGen + 1 end
+-- a step of route r ticked done by hand (Engine.MarkDone): its ticks are its own (ns.char.progress), so only its counts
+-- change - a zone route's row; none for your plan (no row counts it)
+function ns.ZoneCountsTicked(r)
+  if not (r and r.zoneRoute and r.id) then return end
+  local pre = tostring(r.id) .. ":"
+  for k in pairs(leftCache) do if type(k) == "string" and k:sub(1, #pre) == pre then leftCache[k] = nil end end
+  zcGen = zcGen + 1
+end
 -- your log's quests on a route, from one walk over its steps, kept with the counts (cleared on any quest, level or route
 -- change; walked again when its length changed): order = them in the order they first come on the route (S.OnQuest),
 -- maps[q] = the maps of q's objective and hand-in steps there, at[q] = the first of those steps (its level: Engine.TooHigh).
@@ -244,7 +252,15 @@ local function questsLeft(r, level)
   local n, S, E, seen = 0, ns.State, ns.Engine, {}
   local cont, need, contQ
   local ids = {} -- (the quests counted: for the simulated player's report)
-  for _, s in ipairs(ns.Steps(r)) do
+  local list = ns.Steps(r)
+  -- (each step as the card would read it on that route once picked, by the engine's own rules: Engine.StepGone with that
+  -- route's ticks and skips - kept per route, ns.char.progress - and its keys, Engine.Key on its list; Engine.ObjState;
+  -- Engine.StrayInLog as Compute passes a no-progress quest's work on a zone route. Each asked last, of a step that
+  -- would count otherwise: perf)
+  local prog = ns.char and ns.char.progress and ns.char.progress[r.id]
+  local ticks, skips = prog and prog.manualDone, prog and prog.skipped
+  local function gone(s, j) return E and E.StepGone and E.StepGone(s, E.Key(j, list), ticks, skips) end
+  for j, s in ipairs(list) do
     local q = s.q
     -- (handed in or not is asked only of a quest in your log or a pick-up that passed the checks that don't ask the
     -- game: the rest count for nothing either way - perf, fewer quest API calls)
@@ -252,12 +268,15 @@ local function questsLeft(r, level)
     -- (a gray one the route dropped is nothing there for you: the one gray rule, Engine.GrayDrop)
     if on and not S.IsCompleted(q) and not (E and E.Outlevelled and E.Outlevelled(s)) then
       -- a quest you carry: only work to do there, or its hand-in there with the quest ready
-      -- (an objective step counts only while its own objective is unfinished, as the engine has it)
-      -- (and not red to you: its work waits for your level, Engine.TooHigh)
-      local o = s.k == "obj" and not S.QuestReady(q) and (s.unknown or not (E and E.ObjectiveFor and (E.ObjectiveFor(s) or {}).finished))
-        and not (E and E.TooHigh and E.TooHigh(s, level))
-      -- (and a ready hand-in only when the engine would send you to it: not a gray one)
-      if o or (s.k == "turnin" and S.QuestReady(q) and not (E and E.GrayHandIn and E.GrayHandIn(s))) then seen[q] = true; n = n + 1; cont = cont or s.name; contQ = contQ or q; ids[#ids + 1] = q end
+      -- (an objective step counts only while the card would take it up there: its status "todo" - not finished, not red
+      -- to you, not inside a dungeon run you did - not ticked or skipped by hand on that route, and not a no-progress
+      -- quest's work at a visit you are past, which the card passes over: Look To The Stars counted Duskwood, and picked,
+      -- the card had nothing there)
+      local o = s.k == "obj" and E and E.ObjState and E.ObjState(s, j, list, skips) == "todo" and not gone(s, j)
+        and not (E.StrayInLog and E.StrayInLog(list, j, false))
+      -- (and a ready hand-in only when the engine would send you to it: not a gray one, not one ticked by hand)
+      if not o and s.k == "turnin" and S.QuestReady(q) and not (E and E.GrayHandIn and E.GrayHandIn(s)) then o = not gone(s, j) end
+      if o then seen[q] = true; n = n + 1; cont = cont or s.name; contQ = contQ or q; ids[#ids + 1] = q end
     -- (with the reason found, a quest held up by a prerequisite is nothing more: the checks are skipped for it)
     -- (not one you refused, not red to you - it waits - and not one whose earlier quest you skipped or refused: the game
     -- never offers it, Engine.ChainCut)
@@ -269,7 +288,7 @@ local function questsLeft(r, level)
         and not (E and E.GrayAt and tonumber(s.level) and s.level > 0 and s.level <= E.GrayAt(level))
         and not S.IsCompleted(q) and (need == nil or S.PrereqsMet(q))
         and not (E and ((E.Outlevelled and E.Outlevelled(s)) or (E.Excluded and E.Excluded(s)) or (E.Breadcrumbed and E.Breadcrumbed(s))))
-        and not (ns.Avail and ns.Avail.Unavailable(q)) and not (E and E.ChainCut and E.ChainCut(q)) then
+        and not (ns.Avail and ns.Avail.Unavailable(q)) and not (E and E.ChainCut and E.ChainCut(q)) and not gone(s, j) then
       -- (a quest held up by a prerequisite is the zone's reason only when you'd take it: not a gray one)
       if S.PrereqsMet(q) then seen[q] = true; n = n + 1; ids[#ids + 1] = q
       elseif not need then
