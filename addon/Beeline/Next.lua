@@ -1338,6 +1338,21 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
   -- (joined mid-visit: the plan's own later steps here are done already, VISIT_DONE_AHEAD of them - you came from
   -- another order of the visit; and the plan's step is no hand-in: a hand-in back in town is the hub loop's)
   local far = d1 >= Next.VISIT_FAR_JOIN and doneAhead >= Next.VISIT_DONE_AHEAD and list[j1].k ~= "turnin"
+  -- (and not while you follow the plan: its step before that one done right where you stand - you took this camp's
+  -- quests in the plan's order, and its next step across the zone is its way. Dustwallow, a gnome warlock who joined at
+  -- 37: The Orc Report taken at Jarl's, the plan on to Theramore for the spices, and the card rode 540 yd north for the
+  -- pick-up of Stinky's Escape the plan comes back for: pick audit t02)
+  if far then
+    for k = j1 - 1, math.max(1, j1 - Next.REJOIN_SCAN), -1 do
+      local t = list[k]
+      if isTrip(t) then break end
+      if Next.KIND[t.k] and t.m and not t.inserted and not t.unknown then
+        local tw = t.m == me.m and E.Status(k) == "done" and wpos(t)
+        if tw and tw[3] == pinst and (tw[1] - px) ^ 2 + (tw[2] - py) ^ 2 <= Next.VISIT_NEAR ^ 2 then far = false end
+        break
+      end
+    end
+  end
   if hubNear and not (far and not townAt(me.m, me.w)) then return nil end
   local bj, bd
   for k = 1, n do

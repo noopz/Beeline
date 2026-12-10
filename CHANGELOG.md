@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.20.9 - 2026-12-10
+- Fixed: while you follow the plan, the card no longer sends you across the zone to pick up a quest from a later camp before the plan's own next step. For example, it could send you to Stinky's Escape in Dustwallow Marsh before the Soothing Spices in Theramore. It only does that now when you really joined partway through.
+
 ## 3.20.8 - 2026-12-09
 - Fixed: the card could send you out of a zone with quests you had just picked up there, and later bring you back to finish them. Examples: from Stranglethorn to Feralas or the Blasted Lands and back, or from Azshara to the Hinterlands and back. This happened when you had done some later zones out of order, or were well above the plan's levels. The card now finishes the work it just gave you before it moves on.
 - Fixed: a low-level human in Stormwind early could be walked back to Elwynn Forest with one Stormwind quest left to hand in, then sent back to Stormwind for it. When the card has you do a later town visit early, it now finishes the whole visit before you leave.
