@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.8 - 2026-12-09
+- Fixed: the card could send you out of a zone with quests you had just picked up there, and later bring you back to finish them. Examples: from Stranglethorn to Feralas or the Blasted Lands and back, or from Azshara to the Hinterlands and back. This happened when you had done some later zones out of order, or were well above the plan's levels. The card now finishes the work it just gave you before it moves on.
+- Fixed: a low-level human in Stormwind early could be walked back to Elwynn Forest with one Stormwind quest left to hand in, then sent back to Stormwind for it. When the card has you do a later town visit early, it now finishes the whole visit before you leave.
+
 ## 3.20.7 - 2026-12-08
 - Fixed: Where to? sometimes offered a zone that had nothing left for you. Picking it left the card empty. This happened when the zone's only work was a quest the card had already put off (for example Look To The Stars in Duskwood, or Grimtotem Spying in Thousand Needles), or objectives you had ticked done or skipped yourself. Zones are now offered only for work the card would actually give you there.
 

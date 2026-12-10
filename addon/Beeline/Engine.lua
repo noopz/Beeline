@@ -2056,9 +2056,20 @@ function Engine.Compute()
   -- (and one you said "not now" to on the card, no progress on it since: Next.CanDismiss lets the plan's own step of
   -- such a quest be put off - the card moves on)
   local offQ = strayOn and ns.Next and ns.Next.QuestOff
+  -- (never the visit your place in the plan is at: the floor's step and the steps after it up to the plan's next trip.
+  -- A quest the card just had you pick up there has no progress yet - for a player who did later zones first, or is
+  -- far enough above the plan's levels, PastVisit read that very visit as one you are past: its objectives were passed
+  -- over, the floor rose to its quick hand-in beyond them, and the card left the zone with the work it had just handed
+  -- out - Azshara for the Hinterlands, Stranglethorn for Feralas - to come back for it later (CurseForge report, 3.20))
+  local F0 = strayOn and not finishing and floorIndex(list) or nil
+  local visitEnd
+  if F0 then
+    visitEnd = #list + 1
+    for j = F0 + 1, #list do if isTrip(list[j]) then visitEnd = j; break end end
+  end
   local function stray(i)
     if not strayOn then return false end
-    if Engine.StrayInLog(list, i, strayPassed or false) then return true end
+    if not (F0 and i >= F0 and i < visitEnd) and Engine.StrayInLog(list, i, strayPassed or false) then return true end
     local q = offQ and list[i].q
     return q ~= nil and q > 0 and offQ(q) and Engine.NoProgress(q) or false
   end

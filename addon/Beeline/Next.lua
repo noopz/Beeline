@@ -1864,12 +1864,22 @@ local function gatherExtras(c)
   if visit then
     local share = visit.saves / #visit.now
     for _, j in ipairs(visit.now) do
+      -- (left for the plan's visit it costs the stop, carrying it, and its share of the trip there - the visit's way in
+      -- and out is the trip, so it isn't priced again as a detour of its own; its XP isn't at stake: the visit does it)
+      local prize = serviceOf(list[j]) + Next.CARRY + share
+      local st = byStep[j]
       -- (one of the plan's own next stops already: it may now come before the trip - not one you said "not now" to)
-      if byStep[j] then if not isDismissed(j, px, py, pinst) then byStep[j].visit, byStep[j].early = true, true end
+      if st then
+        if not isDismissed(j, px, py, pinst) then
+          st.visit, st.early = true, true
+          -- (an extra already - a finished quest's early hand-in, priced by its XP: the visit's price too. Package for
+          -- Thurman, a level-2 delivery for a human 6 in Stormwind ahead of the plan's trip there: the visit's pick-ups
+          -- and other hand-ins were done now, its last hand-in kept the 40 s its gray XP pays - the card walked back to
+          -- Elwynn and the plan's own visit sent the player to Stormwind again for it)
+          if st.opt and (st.prize or 0) < prize then st.prize = prize end
+        end
       else
-        -- (left for the plan's visit it costs the stop, carrying it, and its share of the trip there - the visit's way in
-        -- and out is the trip, so it isn't priced again as a detour of its own; its XP isn't at stake: the visit does it)
-        add(j, { prize = serviceOf(list[j]) + Next.CARRY + share, opt = true, early = true, visit = true })
+        add(j, { prize = prize, opt = true, early = true, visit = true })
       end
     end
   end
