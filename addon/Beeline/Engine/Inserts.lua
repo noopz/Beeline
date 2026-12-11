@@ -147,7 +147,11 @@ function Engine.InsertStop(new, px, py, pinst, opts)
     return c
   end
   -- riding the current travel step (no flight path there yet): the road from you to the first stop at the other end
-  -- is a real stretch - a stop on it goes before the travel step, i.e. you do it on the way
+  -- is a real stretch - a stop on it goes before the travel step, i.e. you do it on the way. Only a stop on the ground
+  -- from one end of that road: the line from Hillsbrad to Alterac's Orphan passes near nothing in Ironforge, a flight
+  -- away (Run to Southshore > Fly to Ironforge) - priced as on the way, a finished hand-in there became the card's next
+  -- step, 3.8k yd off, ahead of the plan's own 1.4k yd ride (t29-boat-winterspring). Asked only of a road that would be
+  -- the best gap so far: the detour is the cheap test, a trip search the dear one
   local ride = nil
   if prev and from == base and list[base] and list[base].k == "fly" and Engine.TravelPlan then -- not for stops that must come after an earlier one
     local plan = Engine.TravelPlan(list[base])
@@ -175,7 +179,9 @@ function Engine.InsertStop(new, px, py, pinst, opts)
         if ride then
           if touches(ride, s.m) then
             local c = wd(ride.w, X) + wd(X, w) - wd(ride.w, w)
-            if not bestCost or c < bestCost then bestCost, best = c, base end -- before the travel step: on the way
+            if (not bestCost or c < bestCost) and (onFoot(ride.m, ride.x, ride.y, new.m, new.x, new.y) or onFoot(new.m, new.x, new.y, s.m, s.x, s.y)) then
+              bestCost, best = c, base -- before the travel step: on the way
+            end
           end
           ride = nil
         end

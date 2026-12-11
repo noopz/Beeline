@@ -23,6 +23,7 @@ Next.BEHIND_YD = 2000   -- yards: a pick-up the built-in plan passed as behind y
 Next.BEHIND_MAX = 6     -- ...the nearest this many
 Next.BEHIND_KEEP = 2    -- ...and the one on the card stays one out to this many times BEHIND_YD (no flipping as you walk)
 Next.HOLD_NEAR = 400    -- yards: a prize this close can come before the plan's trip or grind step
+Next.ADDED_HOLD = 1500  -- yards: a stop the route only took in stands as the plan's step only this near you (Next.AddedFar)
 Next.BEHIND_WORK = 150  -- seconds: an objective's work and the way to it, for a step that doesn't carry the planner's (s.work)
 Next.DISMISS_SECS = 900 -- "not now" on a while-you're-here stop: its quest stays off the card for this long (Next.Dismiss)
 Next.dismissed = {}      -- "q:<quest>" (or a step key, for a step with no quest) -> { t = time(), m, inst, lvl, prog } (ns.char.notNow)
@@ -652,6 +653,19 @@ local function behindTravel(list, s, from)
   local v = math.min(tour and (tour * OFFNET / speedNow()) or huge, fit or huge)
   travelMemo[s] = { key = key, W = W, ver = W.ver, v = v }
   return v
+end
+-- is the rest of the quest of stop s - its objectives not finished, its hand-in - in the zone of s itself?
+function Next.WorkLocal(list, s)
+  if not (s and s.q and s.m) then return false end
+  workOf(list, s.q) -- (the quest's objective steps and hand-in, indexed)
+  local c = objWork[list]
+  local E = ns.Engine
+  for _, o in ipairs((c and c.by[s.q]) or {}) do
+    local ob = E.ObjectiveFor and E.ObjectiveFor(o.st)
+    if not (ob and ob.finished) and o.st.m ~= s.m then return false end
+  end
+  local t = c and c.turn[s.q]
+  return not (t and t.m ~= s.m)
 end
 function Next.BehindPrize(list, s, L, from)
   local E = ns.Engine
@@ -1766,7 +1780,9 @@ local function gatherExtras(c)
       ns.MaybeYield()
       local j = accepts[x]
       local s = list[j]
-      if s.q and tonumber(s.level) and Next.BehindLevelOk(s.level, L) and not byStep[j] then
+      -- (a pick-up you walked away from, Engine.Stale: behind you too, whatever its level - a quest at your level, -1)
+      local stale = E.Stale and j < planned and E.Stale(list, j)
+      if s.q and tonumber(s.level) and (stale or Next.BehindLevelOk(s.level, L)) and not byStep[j] then
         local w = wpos(s)
         local d2 = w and w[3] == pinst and (w[1] - px) ^ 2 + (w[2] - py) ^ 2
         -- (the one on the card reaches further, Next.BEHIND_KEEP: no flipping at the edge)
@@ -1776,7 +1792,7 @@ local function gatherExtras(c)
           local prize = Next.Prize(list, s, planned, true)
           -- (or the one the card took, Next.taken: taking it makes BehindYou false, which would drop it from its own
           -- candidates; and only one that taking makes a step to do, Engine.TodoIfTaken - e.g. not a spent breadcrumb)
-          if prize > 0 and (E.BehindYou(s) or Next.taken == s) and (not E.Available or E.Available(j)) and not (ns.Nope(s.q)) and not giverOff(s)
+          if prize > 0 and (E.BehindYou(s) or Next.taken == s or stale) and (not E.Available or E.Available(j)) and not (ns.Nope(s.q)) and not giverOff(s)
             and (not E.TodoIfTaken or E.TodoIfTaken(j)) then
             found[#found + 1] = { j = j, d2 = d2, prize = prize }
           end
@@ -2401,6 +2417,16 @@ local function choosePick(c)
   -- the plan's next step is a trip: it stays on the card unless the pick is a prize close by (worth doing before you go)
   -- (only within Next.HOLD_NEAR of you; the prize already on the card gets 1.5x that, so it doesn't flip at the edge)
   local holdR = (last and last.pick and last.pick == pick) and Next.HOLD_NEAR * 1.5 or Next.HOLD_NEAR
+  -- (a quest from behind you before the plan's trip, its work and hand-in all in its own zone (Next.WorkLocal): as far as
+  -- such quests are offered at all, Next.BEHIND_YD - the plan never comes back for it, the trip out is its last
+  -- chance, and its price already says it is worth the way. Held to HOLD_NEAR, a gnome warlock of 55 in Western
+  -- Plaguelands was flown to Un'Goro with The Wildlife Suffers Too 802 yd away and River Ends, Argent Dawn Commission
+  -- around it, all worth their XP - the solve's own pick set aside, t28-wpl-crossing. Not a delivery to another zone:
+  -- Morgan Stern, picked up across Stormwind before the flight to the Badlands for a hand-in in Dustwallow Marsh, cost a
+  -- level 37 2 min - pick audit, t00-rep)
+  if c.onTrip and pst and pst.behind and pst.opt and pst.st and Next.WorkLocal(list, pst.st) then
+    holdR = math.max(holdR, (last and last.pick and last.pick == pick) and Next.BEHIND_YD * Next.BEHIND_KEEP or Next.BEHIND_YD)
+  end
   -- (by the walk where the map's walks say the line is too short: a prize over a cliff is not "close")
   local closePrize = pst and pst.w and pst.w[3] == pinst and (pst.visit or (pst.opt and (pst.w[1] - px) ^ 2 + (pst.w[2] - py) ^ 2 <= holdR ^ 2
     and (walkLine(c.here and c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil, pst.st or pst, px, py, pinst) or 0) <= holdR))
@@ -2455,11 +2481,25 @@ local function choosePick(c)
         local was = P.first
         P.first = j
         local forced = ns.Horizon.Solve(P)
+        -- (heading out to that hand-in, a pick-up of this town still comes first - Next.PickupFirst, as for any pick: the
+        -- rule went before that one. A tauren warrior in Mount Hyjal was sent 445 yd to hand in Trail Assist past
+        -- Tribal Colors' giver 184 yd away on the way out - mutate sweep, QuestieDB 1.1.11)
+        local tp = forced.first and c.roomInLog and Next.rules.pickupFirst and Next.PickupFirst(list, planned, j, px, py, pinst, c.fits)
+        if tp and tp ~= j then
+          if not byStep[tp] then c.add(tp, {}) end
+          if byStep[tp] then
+            byStep[tp].pickupFirst = true
+            P.first = tp
+            local f2 = ns.Horizon.Solve(P)
+            if f2.first then forced = f2 else tp = nil end
+          else tp = nil end
+        else tp = nil end
         P.first = was
         if forced.first then
           Next.vendor = nil; local kp, kst = firstStep(forced); if kst then forced.first = kst end
-          res, pick, pst = forced, kp or j, kst or byStep[j]
+          res, pick, pst = forced, kp or tp or j, kst or byStep[tp or j]
           if ns.Why then ns.Why("next", "hand-in " .. j .. " (" .. tostring(list[j].name) .. ") before the pick-up " .. tostring(was0) .. " (" .. tostring(list[was0] and list[was0].name) .. "), as far: it is finished") end
+          if tp and ns.Why then ns.Why("next", "step " .. tp .. " (" .. tostring(list[tp].name) .. ") first: a pick-up here, on your way out to that hand-in") end
           Next.res = res
           last = { sig = sig, at = now, pick = pick, pickStep = pick and list[pick], res = res, planned = planned, saves = res.saves, ready = true }
           return pick
@@ -2542,8 +2582,13 @@ local function choosePick(c)
   -- behind (walked past, or come back for), not time - the price kept the plan's step and sent you out past it. And
   -- when the price does keep the plan's step, which heads out, that step asks for its town pick-up first too (a pick
   -- that was itself a pick-up asked for none)
+  -- (nor when the pick is the finished hand-in the readyFirst rule puts before the plan's fresh pick-up, Next.ReadyFirst:
+  -- the price kept Kits and Cats 651 yd off over Final Death 640 yd off once the plan's step was that pick-up - t34)
+  local function readyOverPickup()
+    return Next.rules.readyFirst and list[planned].k == "accept" and list[pick] ~= nil and list[pick].k == "turnin" and Next.ReadyFirst(list, planned, c) == pick
+  end
   if not pf and not inUnit and Next.CONFUSION > 0 and pick and pick ~= planned and byStep[planned] and not passing and type(res.saves) == "number"
-    and not (last and last.pickStep and last.pickStep == list[pick]) then
+    and not (last and last.pickStep and last.pickStep == list[pick]) and not readyOverPickup() then
     local price, why = Next.ConfusionPrice(pick, c)
     if price > 0 and res.saves < price then
       if ns.Why then ns.Why("next", string.format("kept the plan's step %d: %s saves %.0f s, under its confusion price %.0f s (%s)", planned, tostring(list[pick] and list[pick].name or pick), res.saves, price, why)) end
@@ -2619,7 +2664,35 @@ local function pick(planned)
   setNeeds(c.stops, list)
   trimStops(c)
   if not solveStops(c) then Next.res = nil; return keepPlanned(c) end
-  return choosePick(c)
+  local r = choosePick(c)
+  -- (the plan's step left standing - kept over a pick on another continent, under the confusion price, the plan's own
+  -- way best - while it is a stop the route only took in, far from you: the plan's next own step instead. Held as the
+  -- plan's step, the added stop took the card ahead of the plan's own work: a quest in your log added at login in
+  -- Redridge, 2.4k yd off, over Stormwind's Missing Diplomat; one in Loch Modan after you flew to Stormwind; a hand-in
+  -- in Loch Modan over the Wetlands work around you - mutate sweep, QuestieDB 1.1.11)
+  if r == nil and Next.AddedFar(c) then r = holdPlan(c, c.res) end
+  return r
+end
+-- is the plan's step a stop the route only took in (Engine.InsertStop), farther from you than Next.ADDED_HOLD (or on
+-- another continent), and off the plan's way - not on the map the plan's next own step goes to? (Near, it stands as the
+-- plan's step: a hand-in added in Ironforge while the solve wants Feralas. On the plan's way: a flight path added where
+-- the plan's trip lands - the plan goes there anyway)
+function Next.AddedFar(c)
+  local list, planned = c.list, c.planned
+  local s = list[planned]
+  if not (s and s.inserted) then return false end
+  local w = wpos(s)
+  if not w then return false end
+  if w[3] == c.pinst and (w[1] - c.px) ^ 2 + (w[2] - c.py) ^ 2 <= Next.ADDED_HOLD ^ 2 then return false end
+  local E = c.E or ns.Engine
+  for j = planned + 1, math.min(#list, planned + Next.SCAN) do
+    local t = list[j]
+    if not t.inserted and E.Status(j) == "todo" then
+      local m = t.m or (isTrip(t) and t.to) or nil
+      if m then return m ~= s.m end
+    end
+  end
+  return true
 end
 
 -- a solve: what its prices depend on is taken once, and the trip-planner searches they may start are bounded

@@ -1906,6 +1906,41 @@ function Engine.ResetFloor()
   if d and ns.char and ns.char.floor then ns.char.floor[d.id] = nil end
 end
 -- the plan's steps below your place still to do for quests in your log (Next.lua offers them as extras): at most n
+-- A pick-up you walked away from (Engine.Stale): the plan's own pick-up of a quest not in your log, not near you, with
+-- the plan at least STALE_DONE of its later steps past it (quests taken or handed in after it). It was the plan's step
+-- (Engine.planned) for as long as it waited, and every pick of the live solve read "before the plan's step 1: The
+-- Ancient Hilt is across the zone" - a skyborne druid 3 on Zephras Isle, 20 steps on from the hilt by the spawn
+-- (report). Passed over by the walk like a stray (Engine.Compute), offered by the live solve as work behind you when
+-- worth the way (Next: gatherExtras), and the step again - at the latest - once the walk reaches its quest's own next
+-- step (its hand-in needs it: the chain is never lost), or when nothing else is left
+Engine.STALE_DONE = 8    -- later plan steps done
+Engine.STALE_SCAN = 40   -- ...among this many after it
+Engine.STALE_NEAR = 150  -- yards: nearer than this to you, it is not walked away from
+function Engine.Stale(list, i)
+  local s = list[i]
+  if not (s and s.k == "accept" and s.q and s.q > 0 and not s.inserted and not s.added and s.m) then return false end
+  if State.OnQuest(s.q) or State.IsCompleted(s.q) then return false end
+  local p, w = Engine.pos, ns.Util.WPos(s)
+  if not p and LibStub then local x, y, inst = LibStub("HereBeDragons-2.0"):GetPlayerWorldPosition(); if x then p = { x, y, inst } end end -- (before the first focus: the game's)
+  if not (p and w) then return false end
+  if w[3] == p[3] and (w[1] - p[1]) ^ 2 + (w[2] - p[2]) ^ 2 <= Engine.STALE_NEAR ^ 2 then return false end
+  local done = 0
+  for j = i + 1, math.min(#list, i + Engine.STALE_SCAN) do
+    local t = list[j]
+    local q = t.q
+    if q and q > 0 and q ~= s.q and not t.inserted and not t.added
+      and ((t.k == "turnin" and State.IsCompleted(q)) or (t.k == "accept" and (State.OnQuest(q) or State.IsCompleted(q)))) then
+      done = done + 1
+      if done >= Engine.STALE_DONE then return true end
+    end
+  end
+  return false
+end
+-- the step of quest q after step i the plan has (its objective or hand-in), or nil
+local function nextOwn(list, i, q)
+  for j = i + 1, #list do local t = list[j]; if t.q == q and not t.inserted then return j end end
+  return nil
+end
 function Engine.BelowFloor(planned, n)
   local out, list = {}, steps()
   if not planned then return out end
@@ -2127,6 +2162,13 @@ function Engine.Compute()
     return false
   end
   local function leftForTrip(i) return list[i].added and list[i].k == "fp" and not ridesAlong(i) end
+  -- (a pick-up you walked away from: Engine.Stale - the first one, for after the walk)
+  local firstStale
+  local function stale(i, st)
+    if st ~= "todo" or not Engine.Stale(list, i) then return false end
+    if not firstStale or i < firstStale then firstStale = i end
+    return true
+  end
   -- step i as the walk reads it: "done", "extra", "pass" (waits, stray, left for its trip: passed over) or "do"
   local function kind(i, st)
     st = st or look(i)
@@ -2134,6 +2176,7 @@ function Engine.Compute()
     if st == "done" then return "done", st end
     if waits(st) then return "pass", st end
     if stray(i) or leftForTrip(i) then return "pass", st end -- (a no-progress quest's step at a visit you are past: Engine.StrayInLog; left for its trip: see above)
+    if stale(i, st) then return "pass", st end -- (a pick-up you walked away from: Engine.Stale)
     return "do", st
   end
   -- The walk remembered (walkMemo): from the run of done steps to the step found, the steps it passed over. Next time,
@@ -2145,11 +2188,15 @@ function Engine.Compute()
   local memoUsed, memoSkip
   local reuse = use and wm.list == list and wm.key == key and wm.start == start and wm.taken == taken and wm.found ~= nil
   local mFound, mFallback, mFull, mExtra
+  -- (the first step passed over as a stray that you could do now, of a quest in your log: Engine.StrayInLog)
+  local firstStray
+  -- (not one you said "not now" to: Next.QuestOff)
+  local function strayTodo(i, k, st) if k == "pass" and st == "todo" and not firstStray and stray(i) and not (offQ and list[i].q and offQ(list[i].q)) then firstStray = i end end
   if reuse then
     for _, i in ipairs(wm.passed) do
       local k, st = kind(i)
       if k == "extra" then mExtra = true
-      elseif k == "pass" then mFallback = mFallback or (waits(st) and i) or mFallback; if st == "full" then mFull = mFull or i end
+      elseif k == "pass" then mFallback = mFallback or (waits(st) and i) or mFallback; if st == "full" then mFull = mFull or i end; strayTodo(i, k, st)
       elseif k == "do" then reuse = false; break end
     end
     if reuse and kind(wm.found) ~= "do" then reuse = false end
@@ -2164,7 +2211,7 @@ function Engine.Compute()
     for i = start, #list do
       local k, st = kind(i)
       if k == "extra" then sawExtra = true; passed[#passed + 1] = i
-      elseif k == "pass" then passed[#passed + 1] = i; if waits(st) then passedOver(i, st) end
+      elseif k == "pass" then passed[#passed + 1] = i; if waits(st) then passedOver(i, st) end; strayTodo(i, k, st)
       elseif k == "do" then found = i; break
       elseif runLen == i - 1 then runLen = i end
     end
@@ -2233,6 +2280,17 @@ function Engine.Compute()
     end
   end
   if not hold then Engine.levelHold = nil end
+  -- (nothing else to do now but steps that wait, and a quest in your log passed over as a stray - no progress, its visit
+  -- one you are past: its step is the work now, never a pick-up that has to wait. At 59 in Stormwind with Marauders of
+  -- Darrowshire in the log, its skulls not begun, the card showed Return to Chromie's pick-up, waiting on that very
+  -- quest, 12k yd off - mutate sweep, QuestieDB 1.1.11)
+  if not found and not hold and fallback and firstStray then found = firstStray end
+  -- (a pick-up you walked away from is the step again once the walk is past its quest's own next step - that step
+  -- needs it - or nothing else is left to do: Engine.Stale)
+  if firstStale and not hold then
+    local n = nextOwn(list, firstStale, list[firstStale].q)
+    if not found or (n and found > n) then found = firstStale end
+  end
   -- (Quest difficulty Easier held back all that is left: never an empty card for it - the line goes up to the nearest
   -- of those quests, and the plan is looked at again. Engine.EasierHeld)
   if not found and not hold and fallback and not easierLifting and Engine.EasierOn() then

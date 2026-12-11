@@ -24,6 +24,23 @@ ns.WHY_WINDOW = { side = ROUTE, avail = ROUTE, taxi = ROUTE, insert = ROUTE, mer
 -- with every change before it, and at login the same inserts came back at other numbers)
 local NORM = { insert = function(x) return (x:gsub(" as step %d+", "")) end }
 local function keyOf(kind, text) local f = NORM[kind]; return kind .. ":" .. (f and f(text) or text) end
+-- whose line it is: a tag of the character's own (ns.char.whyTag, made once - nothing that names them), so a report
+-- carries only its character's lines (ns.WhyMine): the log is shared by your characters, and a level 3's report opened
+-- with a level 60's trips to Burning Steppes. A line logged before the character's save is loaded has none: it is this
+-- session's, and so the character's (ns.WHY_SESSION). Each character's lines are its own repeats too (the key)
+ns.WHY_SESSION = time and time() or 0
+function ns.WhyTag()
+  local c = ns.char
+  if type(c) ~= "table" then return nil end
+  if not c.whyTag then c.whyTag = string.format("%x%04x", time and time() or 0, math.random(0, 65535)) end
+  return c.whyTag
+end
+function ns.WhyMine(e)
+  if type(e) ~= "table" then return false end
+  if e.c ~= nil then return e.c == ns.WhyTag() end
+  return (tonumber(e.t) or 0) >= ns.WHY_SESSION
+end
+local function keyOfTagged(tag, kind, text) return (tag or "") .. "|" .. keyOf(kind, text) end
 
 local last, lastOf, seeded, count = {}, {}, nil, 0 -- [key] = { t =, e = the entry, k = kind, s = its number }; [kind] = its last entry
 -- (from the log as saved: a login or /reload does not log the same lines again)
@@ -32,7 +49,7 @@ local function seed(w)
   seeded, last, lastOf, count = w, {}, {}, #w
   for i, e in ipairs(w) do
     if type(e) == "table" and e.k and e.x then
-      last[keyOf(e.k, e.x)] = { t = e.t2 or e.t or 0, e = e, k = e.k, s = i }
+      last[keyOfTagged(e.c, e.k, e.x)] = { t = e.t2 or e.t or 0, e = e, k = e.k, s = i }
       lastOf[e.k] = e
     end
   end
@@ -47,17 +64,22 @@ function ns.Why(kind, text)
   if not text then return end
   local w = store()
   seed(w)
-  local key = keyOf(kind, text)
+  local tag = ns.WhyTag()
+  local key = keyOfTagged(tag, kind, text)
   local now = time()
   local r = last[key]
+  -- (a line saved before lines had a tag: counted on as before - and this character's from now on)
+  local legacy = not r and tag and last[keyOfTagged(nil, kind, text)]
+  if legacy and not legacy.e.gone then r = legacy end
   local prev = lastOf[kind]
   -- the same again: counted on the line already logged (while it is still in the log)
   if r and not r.e.gone and count - r.s < ns.WHY_RECENT and (prev == r.e and prev.x == text or now - r.t < windowOf(kind)) then
     r.e.n = (r.e.n or 1) + 1; r.e.t2 = now; r.t = now
+    if r == legacy then r.e.c = tag; last[key] = r end
     return
   end
   local m = ns.State and ns.State.Position and ns.State.Position()
-  local e = { t = now, k = kind, x = text, lv = UnitLevel and UnitLevel("player") or nil, m = m }
+  local e = { t = now, k = kind, x = text, lv = UnitLevel and UnitLevel("player") or nil, m = m, c = tag }
   w[#w + 1] = e
   count = count + 1
   last[key] = { t = now, e = e, k = kind, s = count }

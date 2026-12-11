@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.20.10 - 2026-12-10
+- Fixed: a pick-up you walked past early on no longer holds the card. The card kept the skipped pick-up as the plan's next step, so it jumped back and forth between that long walk and a nearby hand-in. For example, The Ancient Hilt on Zephras Isle did this. It now offers the pick-up when it's on your way, and always before you hand in the quest it leads to.
+- Fixed: at 59, a quest waiting in your log (like Return to Chromie) no longer leaves the card with nothing to do while a pick-up waits.
+- Fixed: a far-off stop the card added no longer pushes ahead of the plan's own work nearby.
+- Fixed: before you head out of a zone, the card finishes quests from behind you whose work is all in that zone. For example, it could leave Western Plaguelands with quests still to do.
+- Fixed: a ride between stops only picks up a stop you can reach on foot from it.
+- Fixed: when a finished quest's hand-in is far away, the card still takes the pick-up in the town you're in first.
+- /bee report now only includes the "why" lines of the character you run it on.
+
 ## 3.20.9 - 2026-12-10
 - Fixed: while you follow the plan, the card no longer sends you across the zone to pick up a quest from a later camp before the plan's own next step. For example, it could send you to Stinky's Escape in Dustwallow Marsh before the Soothing Spices in Theramore. It only does that now when you really joined partway through.
 

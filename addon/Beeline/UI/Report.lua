@@ -146,7 +146,12 @@ function Report.Gather(full)
   end
   local why = (BeelineDB and BeelineDB.why) or {}
   d.why = {}
-  for i = math.max(1, #why - (full and 30 or 12) + 1), #why do local w = why[i]; if w then d.why[#d.why + 1] = w end end
+  -- (this character's lines only: the log is shared by your characters - ns.WhyMine)
+  local nWhy = full and 30 or 12
+  for i = #why, 1, -1 do
+    local w = why[i]
+    if w and (not ns.WhyMine or ns.WhyMine(w)) then table.insert(d.why, 1, w); if #d.why >= nWhy then break end end
+  end
   d.errors = Report.Errors((BeelineDB and BeelineDB.log) or {}, time())
   -- where you are when the game gives no coordinates (on a flight, indoors in some places, loading): the map it does
   -- give, and why
