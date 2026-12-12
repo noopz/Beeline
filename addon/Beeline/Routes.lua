@@ -126,7 +126,8 @@ function ns.LeaveDungeonRoute()
   ns.char.returnTo = back.id
   ns.char.chosenTrip = nil
   ns.char.returnAt, ns.char.requestZone = nil, nil -- (stale after: must not be reused against a rebuilt plan)
-  ns.SelectRoute(back.id); ns.Print("Back on your path: " .. (back.title or ""))
+  -- (at 60 there is no leveling path to go back to: the What now? choices)
+  ns.SelectRoute(back.id); ns.Print((ns.Hub and ns.Hub.AtCap()) and "Back to your level 60 choices." or ("Back on your path: " .. (back.title or "")))
 end
 -- a route's steps; branches and dungeon routes are kept packed until needed (see the planner's paths.js)
 local unpackFn = loadstring or load

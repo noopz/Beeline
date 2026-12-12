@@ -3,6 +3,15 @@
 ## IconTexture: Interface\AddOns\Beeline\Media\logo
 ## Notes: ForeverRoute is now Beeline. This holds your old ForeverRoute settings so Beeline can bring them over. Its only code says to restart the game if Beeline was installed while the game was running. Safe to delete once each of your characters has logged in with Beeline.
 ## Author: noopz
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-zhCN: 任务
+## Category-zhTW: 任務
 ## Version: 2.0
 ## X-Beeline-Stub: 1
 ## SavedVariables: ForeverRouteDB, ForeverRouteStubNotes

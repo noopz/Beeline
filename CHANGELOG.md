@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.20.11 - 2026-12-12
+- Plans rebuilt on QuestieDB 1.1.11 (from 1.1.8): quest givers, hand-ins and objectives brought up to date across all 56 plans.
+- Beeline is now listed under "Quests" in the game's addon list, next to Questie.
+- A stop added to a side trip because it's on the way now says so on the card's top line, for example "On the way: Sprite Darter Hatchling (pet)" on the Dreadsteed trip.
+- Fixed: on a side trip, the card's bottom buttons sit at the bottom again, with no gap under the rows.
+- Fixed: finishing a side trip at level 60 (like the Dreadsteed) no longer says "back to leveling". Back to plan takes you to your level 60 choices.
+- Fixed: a far-off stop added at login no longer takes over the card from the plan's nearby work unless it saves a lot of time.
+
 ## 3.20.10 - 2026-12-10
 - Fixed: a pick-up you walked past early on no longer holds the card. The card kept the skipped pick-up as the plan's next step, so it jumped back and forth between that long walk and a nearby hand-in. For example, The Ancient Hilt on Zephras Isle did this. It now offers the pick-up when it's on your way, and always before you hand in the quest it leads to.
 - Fixed: at 59, a quest waiting in your log (like Return to Chromie) no longer leaves the card with nothing to do while a pick-up waits.

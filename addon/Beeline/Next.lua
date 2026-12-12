@@ -2671,6 +2671,27 @@ local function pick(planned)
   -- Redridge, 2.4k yd off, over Stormwind's Missing Diplomat; one in Loch Modan after you flew to Stormwind; a hand-in
   -- in Loch Modan over the Wetlands work around you - mutate sweep, QuestieDB 1.1.11)
   if r == nil and Next.AddedFar(c) then r = holdPlan(c, c.res) end
+  -- (and the solve's pick that very stop: it pays the confusion price any pick pays to leave the plan's way, against the
+  -- plan's next own step - the plan's step only by where the route put it in. Off the plan's way its order counted for
+  -- nothing, and a hand-in added in Westfall at login, 2.3k yd from Stormwind, took the card over the plan's Duskwood
+  -- work by under a minute once the pick-up before it was behind you - mutate sweep, QuestieDB 1.1.11)
+  if r ~= nil and r == planned and Next.CONFUSION > 0 and Next.AddedFar(c) and c.P and Next.res then
+    local n = c.holdAt
+    if not n then for j = planned + 1, math.min(#list, planned + Next.SCAN) do if not list[j].inserted and E.Status(j) == "todo" then n = j; break end end end
+    if n and not c.byStep[n] then c.add(n, {}) end
+    if n and c.byStep[n] then
+      local P, was = c.P, c.P.first
+      P.first = n
+      local forced = ns.Horizon.Solve(P)
+      P.first = was
+      local saves = forced.first and forced.score > -math.huge and (Next.res.score - forced.score) or nil
+      local price, why = Next.ConfusionPrice(planned, setmetatable({ planned = n }, { __index = c }))
+      if saves and saves < price then
+        if ns.Why then ns.Why("next", string.format("the plan's step %d (%s) was only added, far from you: it saves %.0f s over the plan's step %d, under its confusion price %.0f s (%s)", planned, tostring(list[planned].name or list[planned].k), saves, n, price, why)) end
+        r = holdPlan(c, Next.res)
+      end
+    end
+  end
   return r
 end
 -- is the plan's step a stop the route only took in (Engine.InsertStop), farther from you than Next.ADDED_HOLD (or on

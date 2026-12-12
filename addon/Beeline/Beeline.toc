@@ -3,6 +3,15 @@
 ## IconTexture: Interface\AddOns\Beeline\Media\logo
 ## Notes: Your own leveling route, on rails: step card, waypoint arrow, map pins, live quest tracking.
 ## Author: noopz
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-zhCN: 任务
+## Category-zhTW: 任務
 ## Version: dev
 ## SavedVariables: BeelineDB
 ## SavedVariablesPerCharacter: BeelineChar

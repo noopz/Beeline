@@ -4,6 +4,15 @@
 ## Notes: Loaded by Beeline only for a troll mage with no plan of its own.
 ## Dependencies: Beeline
 ## Group: Beeline
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-zhCN: 任务
+## Category-zhTW: 任務
 ## LoadOnDemand: 1
 ## Version: plans 2026-11-12
 ## X-Plans: plans 2026-11-12 - QuestieDB 1.0.15 - planner c6c8edc

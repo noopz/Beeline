@@ -278,6 +278,9 @@ function Card.LayoutFooter(top)
   local trip = BeelineData and BeelineData.dungeon and not viewing and not showFin
   f.leave:SetShown(trip and true or false)
   if trip then Card.Fit(f.leave, 20); f.leave:ClearAllPoints(); f.leave:SetPoint("TOPLEFT", Card.LPAD, -top); top = top + 24 end
+  -- (a card the side rail makes taller - a side trip's rail has Back to plan too: the bottom line at the card's bottom,
+  -- not floating under the rows with a gap below it)
+  top = math.max(top, ns.Rail.MinHeight() - 26)
   f.dropY = -top - 2
   local undo = Card.UndoShown()
   f.undo:SetShown(undo)
@@ -310,8 +313,8 @@ function Card.LayoutFooter(top)
       Card.lastRow[name] = sig
     end
   end
-  -- (at least as tall as the side rail's buttons: a short card - a hand-in, one step under it - grows to fit them)
-  f:SetHeight(math.max(top + 26, ns.Rail.MinHeight()))
+  -- (at least as tall as the side rail's buttons, the bottom line moved down above: a short card - a hand-in, one step under it - grows to fit them)
+  f:SetHeight(top + 26)
   C_Timer.After(0, Card.PlaceSecure)
 end
 

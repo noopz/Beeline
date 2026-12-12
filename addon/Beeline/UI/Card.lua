@@ -517,7 +517,7 @@ fillCard = function()
   end
   if not i or forNow then
     look(C.good, "icon-check")
-    if data.dungeon then cur.titleText:SetText((data.dungeonName or "Dungeon") .. " route done"); cur.detail:SetText("Everything for it is handed in. \"Back to plan\" carries on leveling.")
+    if data.dungeon then cur.titleText:SetText((data.dungeonName or "Dungeon") .. " route done"); cur.detail:SetText("Everything for it is handed in. \"Back to plan\" " .. ((ns.Hub and ns.Hub.AtCap()) and "takes you back to your level 60 choices." or "carries on leveling."))
     elseif data.zoneRoute then
       -- a zone you picked, done: its rows below offer where your planned route picks up (PLAN) and your best other
       -- zones; Where to? has the rest. (zoneDoneSince: the rows are drawn again when their trips are in, FR_ZONETRIPS)
@@ -915,7 +915,7 @@ function Card.Header()
   -- (a stop in another zone than its stretch - a hand-in pulled in on the way: that zone, not the stretch's)
   local st = i and steps()[i]
   if st and st.zone and z and st.zone ~= z then z = st.zone end
-  f.title:SetText(ns.Rail.HeaderText(z))
+  f.title:SetText(ns.Rail.HeaderText(z, st))
 end
 -- A count moved ("Gnoll Paws: 3/8", State.lua FR_PROGRESS): only the bars and counts on the card change - its text,
 -- height and buttons stay (a full redraw on every kill costs ms; this is a few bars).

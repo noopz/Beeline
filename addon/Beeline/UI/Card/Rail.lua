@@ -237,9 +237,21 @@ function Rail.AtSixty()
   return d ~= nil and not d.dungeon and E ~= nil and E.MAX_LEVEL ~= nil and ((UnitLevel and UnitLevel("player")) or 1) >= E.MAX_LEVEL
 end
 Rail.KIND_COLOR = { dungeon = "mob", key = "mob", class = "good", attune = "gold", reward = "lilac" } -- (Style.C tokens)
-function Rail.HeaderText(zone)
+function Rail.HeaderText(zone, step)
   local d = BeelineData
   if not d then return "Beeline" end
+  -- a stop another side trip added on the way (Engine.MergeSideTrips): that trip's name, so it doesn't pass for a step of
+  -- this one (a pet's escort under "Dreadsteed" read as a quest the mount needs - tester, warlock at 60)
+  if step and step.mergedFrom and ns.DungeonRoutes then
+    for _, r in ipairs(ns.DungeonRoutes()) do
+      if r.id == step.mergedFrom then
+        local D = ns.Dungeons
+        local kind = D and D.Kind(r) or "reward"
+        local name = D and D.DisplayName(r) or r.dungeonName or r.title or "Side trip"
+        return Style.Hex(C[Rail.KIND_COLOR[kind] or "gold"] or C.gold) .. "On the way: " .. name .. "|r"
+      end
+    end
+  end
   if d.dungeon then
     local D = ns.Dungeons
     local kind = D and D.Kind(d) or "dungeon"
