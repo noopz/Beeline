@@ -925,6 +925,21 @@ local function start(L)
   frame:Show()
 end
 
+-- The height the line L had you at, when you stand on it (within Nav.HINT_YD): a new target's line starts on that floor.
+-- Without it the new search started on every floor under you and the cheapest won - from the Shriekling Den (Zephras
+-- Isle, a cave under the hill) the line to Ur'endra on the hill above began on the hilltop: 98 yd through the rock, the
+-- walk out of the den ~1,000 (skyborne druid of 10, report 3.20.14)
+Nav.HINT_YD = 20
+local function heightOn(L)
+  local P = L and L.path
+  if not (P and P.pts and #P.pts >= 2 and P.rem) then return nil end
+  local x, y, inst = HBD:GetPlayerWorldPosition()
+  if not x or inst ~= L.inst then return nil end
+  local k, d, t = locate(P, x, y)
+  local a, b = P.pts[k], P.pts[k + 1]
+  if not (a and b and a[3] and b[3]) or d > Nav.HINT_YD then return nil end
+  return a[3] + (b[3] - a[3]) * t
+end
 -- t: { key, wx, wy, inst, z, m, ghost } - ghost: the run back to your corpse (Nav.Search)
 function Nav.Want(t)
   if not (t and t.wx and t.inst) then
@@ -933,7 +948,8 @@ function Nav.Want(t)
   end
   if live and live.key == t.key and abs(live.wx - t.wx) < 1 and abs(live.wy - t.wy) < 1 and live.inst == t.inst then return end
   local oldKey = live and live.key
-  live = { key = t.key, wx = t.wx, wy = t.wy, inst = t.inst, z = t.z, m = t.m, ghost = t.ghost and true or nil }
+  local zHint = heightOn(live)
+  live = { key = t.key, wx = t.wx, wy = t.wy, inst = t.inst, z = t.z, m = t.m, ghost = t.ghost and true or nil, zHint = zHint }
   -- a new target: what is on the map for the old one goes now - its line, or the planned path drawn while there
   -- was no line (said even when the old target had no line) - and nothing is drawn until the new line is ready
   ns.Fire("FR_NAVPATH", oldKey, nil)

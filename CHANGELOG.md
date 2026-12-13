@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.16 - 2026-12-13
+- Fixed: leaving a cave, the map line to the next target could run straight through the rock above you. For example, on Zephras Isle from the Shriekling Den to Ur'endra it showed 98 yd through the hill. The line now starts on the floor you are on and walks you out, about 1,020 yd.
+- Fixed: the card's log could say it "left" a step for that same step.
+
 ## 3.20.15 - 2026-12-13
 - Fixed: steps that kill one named mob, such as Kill Ur'endra for Strength and Mercy, had no Target button. They now have one, like any other kill step. This covers about 130 steps in each plan, mostly named mobs and dungeon bosses.
 

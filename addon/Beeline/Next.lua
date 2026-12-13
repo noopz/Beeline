@@ -2440,7 +2440,11 @@ local function choosePick(c)
     -- (no pick - the solve's answer is the plan's own way, Horizon's hold - is the plan's step: inside the work when the
     -- card is on it. Read as leaving, the card "left The Ancient Hilt for The Ancient Hilt: it saves 683 s" and kept the
     -- plan's step as work you walked away from - Zephras, skyborne druid of 9 by Valanaar, report)
-    local pj = pick or (res.hold and planned) or nil
+    -- (and a solve with no answer at all - no first stop, no hold: the card shows the plan's step then too - is the same;
+    -- priced against that empty answer, the card's work "saved 639 s" and the card left The Ancient Hilt for The Ancient
+    -- Hilt: Zephras, skyborne druid of 10, report 3.20.14)
+    local none = not res.first and not res.hold
+    local pj = pick or ((res.hold or none) and planned) or nil
     if pj and (C.set[list[pj]] or (C.lead.q and C.lead.q > 0 and list[pj].q == C.lead.q)) then
       inUnit = true
     else
@@ -2449,7 +2453,8 @@ local function choosePick(c)
       local kept = ns.Horizon.Solve(P)
       P.first = was
       if kept.first and kept.score > -math.huge then
-        local gain = realSecs(kept) - realSecs(res) -- (time saved, not XP: Next's realSecs)
+        -- (time saved, not XP: Next's realSecs; a solve with no answer saves nothing over the card's work)
+        local gain = none and -math.huge or realSecs(kept) - realSecs(res)
         if gain < (C.engaged and Next.COMMIT_SAVE or Next.COMMIT_SAVE_HEADING) then
           Next.vendor = nil
           local kp, kst = firstStep(kept); if kst then kept.first = kst end
