@@ -462,7 +462,7 @@ Nav._nodesNear = nodesNear
 -- ghost: the run back to your corpse - on a mesh it may drop off any ledge (NavMesh.Falls), and mobs don't come for a
 -- ghost (no ground costs more for them)
 function Nav.Search(N, sx, sy, sz, tx, ty, tz, level, ghost)
-  if N.mesh then return ns.NavMesh.Search(N, sx, sy, sz, tx, ty, tz, ghost) end
+  if N.mesh then return ns.NavMesh.Search(N, sx, sy, sz, tx, ty, tz, ghost, level) end
   if ghost then level = math.huge end -- (Nav.Factors: every spawn is "far under you")
   local S = { N = N, F = Nav.Factors(N, level), w = N.cell * (N.rated and Nav.WEIGHT_RATED or Nav.WEIGHT), g = {}, nxt = {}, closed = {}, hk = {}, hv = {}, hn = 0, starts = {}, sx = sx, sy = sy, tx = tx, ty = ty, tz = tz, expansions = 0, done = false, ms = 0 }
   local goals = nodesNear(N, tx, ty, tz)

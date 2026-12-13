@@ -85,10 +85,10 @@ local function look(p, where, n, s, notYet)
   local round = mini or not first
   local shape = Style.MEDIA .. (round and "disc" or "pin")
   local rim = mini and 1.5 or 1
-  p.back:SetTexture(shape); p.back:ClearAllPoints()
+  Style.SetTex(p.back, shape); p.back:ClearAllPoints()
   p.back:SetPoint("TOPLEFT", -rim, rim); p.back:SetPoint("BOTTOMRIGHT", rim, -rim)
   p.back:SetVertexColor(0, 0, 0, notYet and 0.5 or (mini and 0.95 or 0.8))
-  p.pin:SetTexture(shape)
+  Style.SetTex(p.pin, shape)
   p.pin:SetVertexColor(c[1], c[2], c[3], (first or mini) and 1 or (notYet and 0.8 or 0.95))
   p.num:SetFontObject(Bee.Font(notYet and 8 or 9, nil, true))
   p.num:SetTextColor(DARK[1], DARK[2], DARK[3]); p.num:SetShadowColor(0, 0, 0, 0)

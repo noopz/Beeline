@@ -34,6 +34,15 @@ Style.KIND = {
   bonus = { icon = "icon-loot", color = { 0.98, 0.62, 0.95 }, verb = "Bonus:" },
 }
 for k, m in pairs(Style.KIND) do m.key = k end
+-- a texture set to path, unless it is already: the simulator looks the file up on every SetTexture (~0.7 ms), and the
+-- pins and the card's mark set the same file again on most redraws (10 of a clean run's 17 s of SetTexture). Only for a
+-- texture that nothing else sets (it remembers what it set, t._tex). Style.CHECK_SKIPS (the simulated player's harness):
+-- a skip asks the texture what it shows and must find path
+Style.CHECK_SKIPS = false
+function Style.SetTex(t, path)
+  if t._tex ~= path then t:SetTexture(path); t._tex = path
+  elseif Style.CHECK_SKIPS and t:GetTexture() ~= path then error("Style.SetTex: skipped " .. tostring(path) .. " on a texture showing " .. tostring(t:GetTexture()), 2) end
+end
 function Style.Kind(step)
   if not step then return Style.KIND.note end -- (a window drawn mid route change: no step, a plain look, no error)
   local k = step.k

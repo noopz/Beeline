@@ -1296,6 +1296,11 @@ end
 -- only away from its towns: with a town's hub (Next.HUB_STEPS steps within Next.HUB_YD, a flight master by it) within
 -- VISIT_HUB_YD of you, the town's order - the hub loop - is the plan's to keep, as it was
 Next.VISIT_FAR, Next.VISIT_GAP, Next.VISIT_NEAREST, Next.VISIT_HUB_YD, Next.VISIT_NEAR = 400, 300, 5, 300, 300
+-- (the work next to you the card already shows stays next to you out to this many times VISIT_NEAR: the line to it swings
+-- as the road bends, and at the edge the card went to it, back to the plan's step across the zone, and to it again -
+-- Elwynn, human warrior at 24, 94: Lost Necklace and Innkeeper Farley; Zephras, skyborne druid - pick map. As for a
+-- prize on the card, HOLD_NEAR x 1.5)
+Next.VISIT_KEEP = 1.5
 -- Work near you when the plan's next step is far across the zone: a player who joins or rejoins the plan mid-zone (an
 -- update that reorders the zone, a save from another order) has the plan's next step where the zone's pass begins, and
 -- was sent there past ready work. With that step over VISIT_FAR_JOIN by the walk and VISIT_DONE_AHEAD or more of the
@@ -1332,6 +1337,7 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
   local E = ns.Engine
   local me = { m = here[1], x = here[2], y = here[3], w = { px, py, pinst } }
   local j1, n, hubNear = nil, 0, false
+  local shown, shownJ, shownL2 = last and last.pickStep, nil, nil
   local hub2 = Next.VISIT_HUB_YD ^ 2
   for k = 1, Next.VISIT_NEAREST do nearBuf[k] = nil end
   local doneAhead = 0
@@ -1353,7 +1359,15 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
       local readyIn = planVisit and s.k == "turnin" and j1 and s.q and ns.State.OnQuest(s.q) and ns.State.QuestReady(s.q)
       if w and w[3] == pinst and not (planVisit and s.k == "turnin" and j1 and not readyIn) then
         j1 = j1 or j
+      end
+      -- (and only work you can do now: a pick-up not offered yet - its chain's earlier quest not handed in - is no place to
+      -- start. The window can't take it and ends there with nothing in it, and the card fell back to the plan's step across
+      -- the zone past a hand-in of yours: then, a few yards on and out of VISIT_NEAR, that hand-in again - back and forth on
+      -- the road. Zephras, a skyborne druid at 46, 38: Hippogryph Harassment not offered, The Adventurer up north and The
+      -- Next Step's hand-in south - pick map)
+      if w and w[3] == pinst and not (planVisit and s.k == "turnin" and j ~= j1 and not readyIn) and (j == j1 or not E.Available or E.Available(j)) then
         local l2 = (w[1] - px) ^ 2 + (w[2] - py) ^ 2
+        if s == shown and j ~= j1 and not readyIn then shownJ, shownL2 = j, l2 end
         -- (the nearest few in a line, kept in order)
         local at = n + 1
         while at > 1 and nearBuf[at - 1].l2 > l2 do at = at - 1 end
@@ -1404,7 +1418,11 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
   -- (next to you, Next.VISIT_NEAR: not merely nearer, far from both)
   local nearYd = Next.VISIT_NEAR
   if far then nearYd = math.max(nearYd, math.min(Next.VISIT_NEAR_MAX, d1 * Next.VISIT_NEAR_SHARE)) end
-  if bj and bj ~= j1 and bd <= nearYd and bd + Next.VISIT_GAP <= d1 then
+  if not (bj and bj ~= j1 and bd <= nearYd and bd + Next.VISIT_GAP <= d1) and shownJ then
+    local d0 = walk(list[shownJ], math.sqrt(shownL2))
+    if d0 <= nearYd * Next.VISIT_KEEP and d0 + Next.VISIT_GAP <= d1 then bj, bd = shownJ, d0 end
+  end
+  if bj and bj ~= j1 and (bd <= nearYd or (bj == shownJ and bd <= nearYd * Next.VISIT_KEEP)) and bd + Next.VISIT_GAP <= d1 then
     -- (from the first step to do at that spot: a hand-in there before it comes into the window too - its chain's pick-up
     -- right after it, Next.PASS_NEAR)
     -- (across the zone, VISIT_FAR_JOIN: from the first step of that camp, VISIT_CAMP_YD - you join the plan at the camp)
@@ -1414,7 +1432,7 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
       local t = list[j]
       local tw = t.m == me.m and not t.unknown and Next.KIND[t.k] and wpos(t)
       if tw and tw[3] == bw[3] and (tw[1] - bw[1]) ^ 2 + (tw[2] - bw[2]) ^ 2 <= campYd ^ 2 and E.Status(j) == "todo"
-        and (t.k ~= "turnin" or opens(t.q, list[bj].q)) then bj = j end
+        and (not E.Available or E.Available(j)) and (t.k ~= "turnin" or opens(t.q, list[bj].q)) then bj = j end
     end
     return bj
   end
@@ -2413,7 +2431,11 @@ local function choosePick(c)
     and (walkLine(c.here and c.here[1] and { m = c.here[1], x = c.here[2], y = c.here[3], w = { px, py, pinst } } or nil, pst.st, px, py, pinst) or 0) <= Next.SAME_PLACE -- (and on foot)
   if C and (C.started or C.engaged) and cst and byStep[cst] and not (atStop and not C.engaged) and not townHere then
     -- (a pick inside it, or another step of its quest: the same work in the headline - the solve's order there is free)
-    if pick and (C.set[list[pick]] or (C.lead.q and C.lead.q > 0 and list[pick].q == C.lead.q)) then
+    -- (no pick - the solve's answer is the plan's own way, Horizon's hold - is the plan's step: inside the work when the
+    -- card is on it. Read as leaving, the card "left The Ancient Hilt for The Ancient Hilt: it saves 683 s" and kept the
+    -- plan's step as work you walked away from - Zephras, skyborne druid of 9 by Valanaar, report)
+    local pj = pick or (res.hold and planned) or nil
+    if pj and (C.set[list[pj]] or (C.lead.q and C.lead.q > 0 and list[pj].q == C.lead.q)) then
       inUnit = true
     else
       local was = P.first

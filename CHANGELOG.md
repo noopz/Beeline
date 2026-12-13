@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.20.13 - 2026-12-13
+- The detailed map line now walks round hostile camps and named enemies instead of through them, when the camp's mobs are no more than 5 levels below you. The camp you're walking to doesn't count. For example, on Zephras Isle the line from Shen'dar Village to the south-east no longer goes through Falaath Village past High Priestess Lorthuna.
+- Mobs a quest sends you to fight count as hostile for the map line even when the game data lists them as friendly (the Al'Aketh cult on Zephras Isle).
+- Fixed: the card could drop the step it was taking you to and list it as work you had walked away from ("Left The Ancient Hilt for The Ancient Hilt"). It now stays on that step.
+- Fixed: work the card picked because it's right around you no longer drops off the card the moment you step a little further away.
+- Fixed: the card only picks nearby work you can actually do now, not a pick-up the game doesn't offer you yet.
+
 ## 3.20.12 - 2026-12-12
 - Plans rebuilt on QuestieDB 1.1.13 (from 1.1.11). Quest givers and hand-ins that moved are at their new spots in all 56 plans.
 - Zephras Isle now has a walk map. The map line and the arrow lead you along the ground there instead of in a straight line.

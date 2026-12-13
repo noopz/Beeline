@@ -17,6 +17,12 @@ local floor, sqrt, abs, huge = math.floor, math.sqrt, math.abs, math.huge
 
 Mesh.MAPS = BeelineMeshIndex or {} -- uiMap -> the addon with its mesh: the zones that pass the audit (Nav/MeshIndex.lua)
 Mesh.COST = { [0] = 1, [1] = 1.5, [2] = 0.9 } -- a yard of ground / water / road (tools/navmesh.js AREA_COST)
+-- Hostile areas (a zone's hz/hp: mob camps, elite clusters, bosses and named quest foes, tools/unsafe-areas.js; the bake
+-- cuts polygons at their circles, tools/navmesh.js HOSTILE): a yard inside one costs this many times its ground's...
+Mesh.HOSTILE = 3        -- ...off the road: a village is gone round when that is under about twice as far through it
+Mesh.HOSTILE_ROAD = 2   -- ...on a road (roads run past camps)
+Mesh.HOSTILE_GAP = 5    -- not when its mobs are this many levels under you (or more), as the grid's Nav.MOB_GAP;
+                        -- nor the areas you stand in or walk to (that is where you are going), nor for a ghost
 Mesh.BUCKET = 64  -- yards: the grid that finds the polygons at a point
 Mesh.SNAP = 24    -- you (or the target) may be this far from the nearest polygon
 Mesh.LEVEL = 8    -- with no height: other levels (polygons of another height) within this many yards count too
@@ -225,6 +231,32 @@ function Mesh.Unpack(D, pause)
   local nl = readLinks(N, D.links, into)
   -- (the falls only a ghost takes stay packed until a corpse run asks for them: Mesh.Falls)
   N.fallText = D.falls
+  -- hostile areas { x, y, yards, lowest level, highest, side (0 both, 1 Alliance, 2 Horde) } and the polygons in them:
+  -- polygon -> the number of its set of areas (negative on a road), set -> its areas
+  if D.hz and D.hz ~= "" then
+    local num, more = reader(D.hz)
+    local hz = {}
+    while more() do
+      local x, y = num(), num()
+      hz[#hz + 1] = { left - x * unit, top - y * unit, num(), num(), num(), num() }
+    end
+    local hset, sets, setOf = {}, {}, {}
+    num, more = reader(D.hp or "")
+    local last = 0
+    while more() do
+      local i = last + num(); last = i
+      local n = num()
+      local l = {}
+      for j = 1, n do l[j] = num() + 1 end
+      local key = concat(l, ",")
+      local sid = setOf[key]
+      if not sid then sid = #sets + 1; sets[sid] = l; setOf[key] = sid; bytes = bytes + 56 + 16 * n + 40 end
+      hset[i + 1] = parea[i + 1] == 2 and -sid or sid
+      bytes = bytes + 40
+    end
+    N.hz, N.hset, N.hsets = hz, hset, sets
+    bytes = bytes + #hz * (56 + 16 * 6)
+  end
   local T4 = clock()
   -- the buckets: polygon numbers by their box (columns grow westwards, rows southwards, as the walk map's)
   local B = Mesh.BUCKET
@@ -433,14 +465,40 @@ local function portalPoint(ax, ay, bx, by, px, py, sx, sy)
 end
 Mesh.PortalPoint = portalPoint
 
+-- The sets of hostile areas that matter to a player of this level and side ("Alliance" / "Horde") walking from (sx, sy) to
+-- (tx, ty): set -> true; nil when none does (or the zone has none). Mesh.Run prices a polygon of such a set.
+function Mesh.Hostile(N, level, side, sx, sy, tx, ty)
+  local hz = N.hz
+  if not (hz and level) then return nil end
+  local on, any = {}, false
+  for i = 1, #hz do
+    local a = hz[i]
+    local s = a[6]
+    if (s == 0 or (s == 1 and side == "Alliance") or (s == 2 and side == "Horde")) and a[5] > level - Mesh.HOSTILE_GAP
+      and (sx - a[1]) ^ 2 + (sy - a[2]) ^ 2 > a[3] * a[3] and (tx - a[1]) ^ 2 + (ty - a[2]) ^ 2 > a[3] * a[3] then
+      on[i] = true; any = true
+    end
+  end
+  if not any then return nil end
+  local sf, sets = {}, N.hsets
+  for sid = 1, #sets do
+    local l = sets[sid]
+    for j = 1, #l do if on[l[j]] then sf[sid] = true; break end end
+  end
+  return sf
+end
+function Mesh.Side() return UnitFactionGroup and UnitFactionGroup("player") or nil end
+
 -- Start a search on mesh N from the target (tx, ty, tz) back to you (sx, sy, sz). Mesh.Run works on it a slice at a time;
 -- then S.found is the polygon you are in (nil: no way). A polygon's place is where the way enters it (the point of the
 -- portal nearest the straight line on to you), so what it costs is the length of a line that can really be walked.
--- ghost: the run back to your corpse - it may take the falls (Mesh.Falls) too.
-function Mesh.Search(N, sx, sy, sz, tx, ty, tz, ghost)
+-- ghost: the run back to your corpse - it may take the falls (Mesh.Falls) too. level: yours (Nav.Search), for the
+-- hostile areas (Mesh.Hostile; none for a ghost)
+function Mesh.Search(N, sx, sy, sz, tx, ty, tz, ghost, level)
   local S = { N = N, mesh = true, g = {}, nxt = {}, via = {}, viaL = {}, px = {}, py = {}, closed = {}, hk = {}, hv = {}, hn = 0, starts = {},
     sx = sx, sy = sy, sz = sz, tx = tx, ty = ty, tz = tz, expansions = 0, done = false, ms = 0 }
-  if ghost then local F = Mesh.Falls(N); if next(F) then S.falls = F end end
+  if ghost then local F = Mesh.Falls(N); if next(F) then S.falls = F end
+  elseif N.hz then S.sf = Mesh.Hostile(N, level or (ns.Nav and ns.Nav.Level()), Mesh.Side(), sx, sy, tx, ty) end
   local goals = Mesh.Near(N, tx, ty, tz)
   local starts = Mesh.Near(N, sx, sy, sz)
   if #goals == 0 or #starts == 0 then S.done = true; return S end
@@ -467,6 +525,8 @@ function Mesh.Run(S, budgetMs)
   local g, nxt, via, viaL, px, py, closed, starts, hk, hv = S.g, S.nxt, S.via, S.viaL, S.px, S.py, S.closed, S.starts, S.hk, S.hv
   local PC, EC, inc, COST = N.PC, N.EC, N.inc, Mesh.COST
   local falls = S.falls
+  local sf, hset = S.sf, N.hset
+  local HF, HR = Mesh.HOSTILE, Mesh.HOSTILE_ROAD
   local left, top, unit = N.left, N.top, N.unit
   local sx, sy, hw = S.sx, S.sy, S.hw
   local hn = S.hn
@@ -523,6 +583,10 @@ function Mesh.Run(S, budgetMs)
       local eo = (e1 + e2 * 256) * 9 + 1
       local n = floor(ca / 4)
       local cu = COST[ca % 4]
+      if sf then
+        local h = hset[u]
+        if h then if h < 0 then if sf[-h] then cu = cu * HR end elseif sf[h] then cu = cu * HF end end
+      end
       local x1, x2, y1, y2 = byte(E, eo, eo + 3)
       local fx, fy = left - (x1 + x2 * 256) * unit, top - (y1 + y2 * 256) * unit
       local ax, ay = fx, fy
@@ -665,9 +729,9 @@ function Mesh.Path(S, from, sx, sy, pause)
 end
 
 -- one go (tests, tools): -> path (or nil), the search, total ms
-function Mesh.Find(N, sx, sy, sz, tx, ty, tz, ghost)
+function Mesh.Find(N, sx, sy, sz, tx, ty, tz, ghost, level)
   local t0 = clock()
-  local S = Mesh.Search(N, sx, sy, sz, tx, ty, tz, ghost)
+  local S = Mesh.Search(N, sx, sy, sz, tx, ty, tz, ghost, level)
   Mesh.Run(S)
   return Mesh.Path(S), S, clock() - t0
 end

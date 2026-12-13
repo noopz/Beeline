@@ -259,7 +259,7 @@ end
 -- color: the step's colour; glyph: our glyph's name; kind: its Style.KIND entry when it is a step's own mark
 function S.PaintMark(cur, color, glyph)
   cur.disc:SetVertexColor(color[1], color[2], color[3]); cur.halo:SetVertexColor(color[1], color[2], color[3], 0.35)
-  cur.accent:SetVertexColor(color[1], color[2], color[3], 0.9); cur.icon:SetTexture(MEDIA .. glyph)
+  cur.accent:SetVertexColor(color[1], color[2], color[3], 0.9); Style.SetTex(cur.icon, MEDIA .. glyph)
 end
 -- a route list row's mark: the kind's glyph in its colour, or a faded tick when done
 function S.ListMark(tex, kind, done)
