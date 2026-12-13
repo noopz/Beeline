@@ -96,17 +96,24 @@ function Card.OtherTargets(s, who)
   local function add(n) n = n and n:gsub("^%s+", ""):gsub("%s+$", ""); if n and n ~= "" and not seen[n] and #out < Card.EXTRA_TARGETS then seen[n] = true; out[#out + 1] = n end end
   if not (s and s.k == "obj" and who) then return out end
   local inner = (s.text or ""):match("%(([^()]+)%)%s*$")
-  if inner then for n in inner:gmatch("[^,]+") do add(n) end end
+  if inner and not inner:find("^in ") then for n in inner:gmatch("[^,]+") do add(n) end end -- ("(in Maraudon)" is a place)
   local i = ns.Engine.Shown and ns.Engine.Shown()
   if i and BeelineData and BeelineData.steps[i] == s and ns.Engine.Group then
-    for _, j in ipairs(ns.Engine.Group(i)) do local g = BeelineData.steps[j]; add(Card.LocalTarget(g, g.target)) end
+    for _, j in ipairs(ns.Engine.Group(i)) do local g = BeelineData.steps[j]; add(Card.LocalTarget(g, Card.StepTarget(g))) end
   end
   return out
+end
+-- the mob step s fights: the one the plan names (target), else for a kill of one named mob ("Kill Ur'endra") its
+-- objective's name (match) - the planner names the mob of a counted kill only ("Kill 15 Defias Trapper")
+function Card.StepTarget(s)
+  if not s then return nil end
+  if s.target then return s.target end
+  if s.k == "obj" and s.match and type(s.text) == "string" and s.text:find("^Kill ") then return s.match end
 end
 
 function Card.SetButtons(s)
   local cur = f.cur
-  local who = s and (s.target or ((s.k == "accept" or s.k == "turnin" or s.k == "bind" or s.k == "fp" or s.k == "train") and s.npc))
+  local who = s and (Card.StepTarget(s) or ((s.k == "accept" or s.k == "turnin" or s.k == "bind" or s.k == "fp" or s.k == "train") and s.npc))
   who = Card.LocalTarget(s, who)
   local item = s and s.k ~= "bonus" and s.item -- books are looted, not used
   -- no item of the step's own: the button starts the quest an item in your bags offers (ns.ItemQuests)

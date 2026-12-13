@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.20.15 - 2026-12-13
+- Fixed: steps that kill one named mob, such as Kill Ur'endra for Strength and Mercy, had no Target button. They now have one, like any other kill step. This covers about 130 steps in each plan, mostly named mobs and dungeon bosses.
+
 ## 3.20.14 - 2026-12-13
 - Fixed: walking toward a far plan step, the card could flick between a nearby hand-in and that step and back within a few seconds. For example, on Zephras Isle walking north to The Ancient Hilt, it swapped between Unnerving Silence and the Hilt. Work the card has taken on now stays on the card as you walk on, finished hand-ins included.
 
