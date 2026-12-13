@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.20.14 - 2026-12-13
+- Fixed: walking toward a far plan step, the card could flick between a nearby hand-in and that step and back within a few seconds. For example, on Zephras Isle walking north to The Ancient Hilt, it swapped between Unnerving Silence and the Hilt. Work the card has taken on now stays on the card as you walk on, finished hand-ins included.
+
 ## 3.20.13 - 2026-12-13
 - The detailed map line now walks round hostile camps and named enemies instead of through them, when the camp's mobs are no more than 5 levels below you. The camp you're walking to doesn't count. For example, on Zephras Isle the line from Shen'dar Village to the south-east no longer goes through Falaath Village past High Priestess Lorthuna.
 - Mobs a quest sends you to fight count as hostile for the map line even when the game data lists them as friendly (the Al'Aketh cult on Zephras Isle).

@@ -1367,7 +1367,9 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
       -- Next Step's hand-in south - pick map)
       if w and w[3] == pinst and not (planVisit and s.k == "turnin" and j ~= j1 and not readyIn) and (j == j1 or not E.Available or E.Available(j)) then
         local l2 = (w[1] - px) ^ 2 + (w[2] - py) ^ 2
-        if s == shown and j ~= j1 and not readyIn then shownJ, shownL2 = j, l2 end
+        -- (the step on the card, a finished hand-in too: a hand-in waits for the plan's visit only as a place to start -
+        -- one the card already sends you to is the card's work, kept as any other)
+        if s == shown and j ~= j1 then shownJ, shownL2 = j, l2 end
         -- (the nearest few in a line, kept in order)
         local at = n + 1
         while at > 1 and nearBuf[at - 1].l2 > l2 do at = at - 1 end
@@ -1392,7 +1394,11 @@ function Next.VisitNear(list, planned, px, py, pinst, here, planVisit)
   -- order isn't what the card is keeping)
   -- (joined mid-visit: the plan's own later steps here are done already, VISIT_DONE_AHEAD of them - you came from
   -- another order of the visit; and the plan's step is no hand-in: a hand-in back in town is the hub loop's)
-  local far = d1 >= Next.VISIT_FAR_JOIN and doneAhead >= Next.VISIT_DONE_AHEAD and list[j1].k ~= "turnin"
+  -- (the card's own work from it keeps it a little nearer, VISIT_FAR_JOIN / VISIT_KEEP: at the edge the reach fell from
+  -- 600 yd to VISIT_NEAR in one step, and the card went from the hand-in it showed to the plan's step and back to the
+  -- hand-in 4 s on - Zephras, a skyborne druid walking north past Crab Season to The Ancient Hilt: t37-zephras-crab)
+  local farYd = shownJ and Next.VISIT_FAR_JOIN / Next.VISIT_KEEP or Next.VISIT_FAR_JOIN
+  local far = d1 >= farYd and doneAhead >= Next.VISIT_DONE_AHEAD and list[j1].k ~= "turnin"
   -- (and not while you follow the plan: its step before that one done right where you stand - you took this camp's
   -- quests in the plan's order, and its next step across the zone is its way. Dustwallow, a gnome warlock who joined at
   -- 37: The Orc Report taken at Jarl's, the plan on to Theramore for the spices, and the card rode 540 yd north for the
