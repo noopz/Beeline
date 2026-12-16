@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.22.1 - 2026-12-17
+- Plans rebuilt on QuestieDB 1.1.15 (from 1.1.14), all 56 of them. Only the parts of the route the new data touched were replanned. Alliance plans are about half an hour shorter and Horde plans about an hour shorter.
+- Fixed: a kill objective that counts several kinds of mob (What They've Done to My Peonies) was listed as the same mob twice. Each line now names its own mob: Rowdy Rose, Terrible Tulip, Malevolent Marigold.
+- Fixed: a quest you picked up off the route whose hand-in had no place left on the route (Desperate Times on Zephras Isle) was never handed in. The card now sends you to hand it in when the XP is worth the trip.
+- Fixed: in Mount Hyjal, saying Yes to an elite quest could put its pick-up far later in the plan. It now goes in where you stand.
+
 ## 3.22.0 - 2026-12-16
 - New: when you reach a level where an optional class quest opens for you, a chat line tells you what it is, what it gives and where to start it. For example: "Level 30: optional warlock quest - Felhunter (new pet): Gan'rul Bloodeye, Orgrimmar." Pick it from Side trips > Class quests (/bee class) if you want it. Your route doesn't change.
 - Each notice shows once. Quests you've done or have in your log are skipped, and levels gained while you were away get a short catch-up at login. Turn it off under Options > Card > Reminders > Optional class quests.

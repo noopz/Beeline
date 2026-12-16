@@ -47,3 +47,9 @@ tools/report-server/.store/
 tools/report-server/wrangler.toml
 sim-fast-bin.txt
 terrain-old/
+
+# tools/rebuild-all.js: each build's state and logs, and the leg cache it keeps across builds
+rebuild/
+leg-cache-builds/
+leg-cache-*/
+tree/

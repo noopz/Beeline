@@ -225,7 +225,7 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [229] = { -- Blackrock Spire
-    ids = "4701 4724 4729 4734 4735 4742 4764 4768 4788 4862 4866 4867 4903 4974 4981 4982 4983 5001 5002 5047 5081 5102 5124 5127 5160 5166 5167 5306 6502 6569 6602 6821 7761 8907 8911 8912 8915 8919 8920 8931 8934 8935 8938 8940 8941 8942 8951 8957 8966 8989 8994 8995 9016 84149 84153 84154 84157 84161 84162 84164 84167 84168 84172 84174 84175 84176 84179 84187 84192 96075 97448 97449",
+    ids = "4701 4724 4729 4734 4735 4742 4764 4768 4788 4862 4866 4867 4903 4974 4981 4982 4983 5001 5002 5047 5081 5102 5124 5127 5160 5166 5167 5306 6502 6569 6602 6821 7761 8907 8911 8912 8915 8919 8920 8931 8934 8935 8938 8940 8941 8942 8951 8957 8966 8989 8994 8995 9016 84149 84153 84154 84157 84161 84162 84164 84167 84168 84172 84174 84175 84176 84179 84187 84192 96075 97448 97449 98970",
     open = {
       { 4701, "Put Her Down", 55, "A", nil, "Helendis Riverhorn, Burning Steppes" },
       { 4724, "The Pack Mistress", 55, "H", nil, "Galamav the Marksman, Badlands" },
@@ -292,6 +292,7 @@ ns.DUNGEON_QUESTS = {
       { 84192, "Anthion's Parting Words", 58, "H", 64, "Anthion Harmon, Eastern Plaguelands", any = { 9015 } },
       { 97448, "Just Compensation", 58, "A", 64, "Deliana, Ironforge", any = { 8977 } },
       { 97449, "Anthion's Parting Words", 58, "A", 64, "Anthion Harmon, Eastern Plaguelands", any = { 9015 } },
+      { 98970, "The Eyes of the Spire", 1, "H", 1156, "Loren Ravenlock, Mount Hyjal" },
     },
   },
   [230] = { -- Blackrock Depths
@@ -336,7 +337,7 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [249] = { -- Onyxia's Lair
-    ids = "7509 7635",
+    ids = "7509 7635 98969 98974",
   },
   [289] = { -- Scholomance
     ids = "4771 5341 5343 5382 5384 5466 5515 5529 7629 7668 8258 8829 8932 8936 8939 8943 8956 8959 8969 8992 8999 9000 9001 9002 9003 9004 9005 9006 9007 9008 9009 9010 9011 9012 9013 9014 9020 9022 84165 84169 84173 84177 84184 84186 84191 84194 84195 84196 84197 84198 84199 84200 84201 84202 84203 84204 84205 84206 84207 84208 84209 84210 97169 97414 97450",
@@ -549,13 +550,15 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [2959] = { -- City of Dalaran
-    ids = "92456 92457 92458 92489 96984 96987 96988",
+    ids = "92456 92457 92458 92489 96603 96984 96986 96987 96988",
     open = {
       { 92456, "A Green Sample", 24, "A", nil, "Shylamiir, Stormwind City" },
       { 92457, "Starving Arcane", 30, "A", nil, "Image of Archmage Modera, Silverpine Forest", any = { 92432 } },
       { 92458, "Heart of Disruption", 30, "A", nil, "Image of Archmage Modera, Silverpine Forest", any = { 92432 } },
       { 92489, "Power Overwhelming", 24, "A", nil, "High Sorcerer Andromath, Stormwind City" },
+      { 96603, "Unstable Magic", 48, "A", nil, "Archmage Celindra, Alterac Mountains" },
       { 96984, "Heart of Disruption", 30, "H", nil, "Image of Archmage Modera, Silverpine Forest", any = { 92434 } },
+      { 96986, "The Grave Knight", 24, "H", nil, "Melisara, Hillsbrad Foothills" },
       { 96987, "Opportunistic Education", 24, "H", nil, "Rexxie Copperclutch", true },
       { 96988, "Source of Power", 24, "H", nil, "Doctor Martin Felben, Undercity" },
     },
@@ -579,7 +582,6 @@ ns.DUNGEON_QUESTS = {
       { 92069, "Claws That Rend, Tusks that Gore", 45, nil, nil, "Ogtinc, Azshara" },
       { 92343, "Get to the Roots of It", 45, "H", nil, "Nara Wildmane, Thunder Bluff", any = { 92345, 92346 } },
       { 92344, "Get to the Roots of It", 45, "A", nil, "Mathrengyl Bearwalker, Darnassus", any = { 92345, 92346 } },
-      { 96246, "Blackmaw Pouches", 55, nil, nil, "Ekkal, Azshara", any = { 97327 } },
       { 97173, "Blackmaw Magic", 52, "A", nil, "Archmage Timear, Alterac Mountains" },
       { 97198, "Blackmaw Magic", 52, "H", nil, "Muln Earthfury, Mulgore" },
       { 97327, "Blackmaw Pouches", 55, nil, nil, "Ekkal, Azshara" },

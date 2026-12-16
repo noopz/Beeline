@@ -247,6 +247,8 @@ ns.PVP_QUESTS = {
   [98913] = "Darkspear Islands",
   [98914] = "Darkspear Islands",
   [98915] = "Darkspear Islands",
+  [98916] = "Darkspear Islands",
+  [98917] = "Darkspear Islands",
   [98918] = "Darkspear Islands",
   [98919] = "Darkspear Islands",
 }

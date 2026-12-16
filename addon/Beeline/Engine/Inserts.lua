@@ -126,6 +126,7 @@ function Engine.InsertStop(new, px, py, pinst, opts)
   if px and pinst == X[3] and from == base then local pm, zx, zy = Engine.Pos(); prev = { w = { px, py, pinst }, m = pm, x = zx, y = zy } end
   -- chained stops start after a given step: the gap right after it counts too
   if from > base and list[from - 1] then local t = list[from - 1]; local w = wpos(t); if w and w[3] == X[3] then prev = { w = w, m = t.m, x = t.x, y = t.y } end end
+  local you = from == base and prev or nil -- (the gap from where you stand)
   -- opts.onMap: only a gap with an end in that zone (straight lines say nothing across a zone border: mountains)
   local function touches(a, bm) return not opts.onMap or (a and a.m == opts.onMap) or bm == opts.onMap end
   local tail, tailAt
@@ -186,7 +187,10 @@ function Engine.InsertStop(new, px, py, pinst, opts)
           ride = nil
         end
         -- never between two steps at the same NPC (turn in to Takar, accept from Takar): do both while you are there
-        local split = list[i - 1] and list[i - 1].npc and list[i - 1].npc == s.npc
+        -- (the gap from you is no such pair: the step before it in the list is behind you - Amalgamated Marrow's pick-up
+        -- under your feet at the Bone Pile had no place before Kindling, Kinda because Premiere Parts, done, was at the
+        -- same giver as Kindling, and went 120 steps later where the plan passes the Bone Pile again)
+        local split = prev ~= you and list[i - 1] and list[i - 1].npc and list[i - 1].npc == s.npc
         -- (a gap whose straight-line detour is no better than the best so far can't win: every gapCost price is at
         -- least that detour (triangle inequality), so it is not priced - pricing asks the trip planner, hundreds of
         -- searches for far gaps otherwise)
@@ -363,15 +367,20 @@ end
 -- Where it costs least by the walk can be where the plan next passes the hand-in, levels later, when the quest is gray
 -- and pays a tenth. The XP it would lose by waiting is weighed against going now, there and back, at your pace
 -- (Engine.XpPerSec); worth more than that trip, the hand-in is your next stop.
+-- No place on the route at all (at nil: the plan leaves the hand-in's island or continent for good - Desperate Times,
+-- taken off-plan on Zephras Isle with its hand-in a yard from its giver, as the plan sails away): waiting loses all of it.
 -- -> the step the hand-in goes before now (nil: where the walk says), the XP it would lose, the trip's seconds
 function Engine.HandInNow(step, ql, at)
   local list = steps()
   local me = UnitLevel and UnitLevel("player") or 1
-  if type(ql) ~= "number" or not at or not Engine.current then return nil end
-  local t = list[at] or list[at - 1] or list[#list]
-  -- (the plan's level there, PlanLevel: travel, binds and added stops carry no lvl of their own)
-  local then_ = math.max(me, tonumber(Engine.PlanLevel and Engine.PlanLevel(at)) or tonumber(t and t.lvl) or me)
-  local lost = Engine.QuestXP(ql, me) - Engine.QuestXP(ql, then_)
+  if type(ql) ~= "number" or not Engine.current then return nil end
+  local lost
+  if at then
+    local t = list[at] or list[at - 1] or list[#list]
+    -- (the plan's level there, PlanLevel: travel, binds and added stops carry no lvl of their own)
+    local then_ = math.max(me, tonumber(Engine.PlanLevel and Engine.PlanLevel(at)) or tonumber(t and t.lvl) or me)
+    lost = Engine.QuestXP(ql, me) - Engine.QuestXP(ql, then_)
+  else lost = Engine.QuestXP(ql, me) end
   if lost <= 0 then return nil end
   local pm, px, py = Engine.Pos()
   if not (pm and step.m and step.x) or not (ns.Travel and ns.Travel.Plan) then return nil end

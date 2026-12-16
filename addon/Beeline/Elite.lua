@@ -179,6 +179,10 @@ local function fit(q, list, px, py, pinst)
       if base then
         local _, cAny = E.InsertStop(step, px, py, pinst, { dry = true })
         local atNow, cNow = E.InsertStop(step, px, py, pinst, { dry = true, maxIndex = base })
+        -- (and before the card's step when the card shows one ahead of that place - the solve's pick, a step the plan has
+        -- before it: Marrow's pick-up went in after Feathers in Flight, 1,120 yd off, and the card went there first)
+        local shownI = E.CardAt and E.CardAt()
+        if atNow and shownI and shownI < atNow and list[shownI] then atNow = shownI end
         if atNow and cNow and (not cAny or cNow <= cAny + Elite.TOGETHER_YD) then opts = { at = atNow, why = kindWords(q) .. " you said Yes to (" .. e[1] .. "): you are by it" } end
       end
     elseif minI then
