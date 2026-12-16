@@ -256,6 +256,7 @@ function BUILD.card(p)
   local _, class = UnitClass and UnitClass("player")
   if class == "WARLOCK" then toggle(p, "Warlock grimoires", "remindGrimoire", "A pet grimoire you can buy, when you're in a capital.") end
   toggle(p, "Zone suggestions", "cardOffers", "When another zone is worth a look.")
+  toggle(p, "Optional class quests", "classNotices", "A chat line when you reach the level for an optional class quest (a pet, a weapon, a mount, a spell). Your route stays as it is.")
   toggle(p, "Quest items in bags", "cardItemQuests", "Items in your bags that start a quest.")
   header(p, "Extras")
   toggle(p, "Best quest reward", "rewardHint", "Marks the reward that's best for you.")

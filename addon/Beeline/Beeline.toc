@@ -114,4 +114,6 @@ UI\Report.lua
 Moments.lua
 UI\News.lua
 UI\Hints.lua
+ClassNoticeData.lua
+ClassNotice.lua
 Demo.lua

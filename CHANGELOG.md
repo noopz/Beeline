@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.22.0 - 2026-12-16
+- New: when you reach a level where an optional class quest opens for you, a chat line tells you what it is, what it gives and where to start it. For example: "Level 30: optional warlock quest - Felhunter (new pet): Gan'rul Bloodeye, Orgrimmar." Pick it from Side trips > Class quests (/bee class) if you want it. Your route doesn't change.
+- Each notice shows once. Quests you've done or have in your log are skipped, and levels gained while you were away get a short catch-up at login. Turn it off under Options > Card > Reminders > Optional class quests.
+
 ## 3.21.0 - 2026-12-16
 - Plans no longer send you to a trainer. Train whenever it suits you; the card doesn't make trips for it.
 - Plans now include only the class quests that give something you level with all the time:

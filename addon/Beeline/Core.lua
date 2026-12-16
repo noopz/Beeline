@@ -40,6 +40,7 @@ ns.DEFAULTS = {
   remindBags = true,     -- bags nearly full: the nearest vendor
   remindFood = true,     -- eat for Well Fed
   remindGrimoire = true, -- warlocks: a grimoire at the demon trainer
+  classNotices = true,   -- a chat line when an optional class quest opens at your level (ClassNotice.lua)
   newsBar = true,        -- the "updated to ..." bar under the card after an update
   rail = true,           -- the card's side rail (UI/Card/Rail.lua): Route, Where to?, Side trips, Log check, Options; its tab hides it
   keepMoments = true,    -- keep notes of odd moments on the card for the next /bee report (Moments.lua; on your PC only)
