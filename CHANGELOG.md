@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.21.0 - 2026-12-16
+- Plans no longer send you to a trainer. Train whenever it suits you; the card doesn't make trips for it.
+- Plans now include only the class quests that give something you level with all the time:
+  - Druid: Bear, Aquatic and Cat Form.
+  - Shaman: the Earth, Fire, Water and Air totems.
+  - Hunter: taming and training your pet.
+  - Warrior: Defensive and Berserker Stance.
+  - Warlock: the Voidwalker.
+  - Rogue: poisons.
+- Other class quests are optional and left to you, such as extra warlock demons, mounts, class weapons, Redemption and priest racial spells.
+- Plans rebuilt on QuestieDB 1.1.14 (from 1.1.13), all 56 of them. The Alliance route from 20 to 60 was replanned.
+- Fixed: the dwarf shaman's Fire totem trip had only its first quest; it now has the whole chain. The Skyborne Horde hunter's pet-taming quests are back in its plan.
+
 ## 3.20.16 - 2026-12-13
 - Fixed: leaving a cave, the map line to the next target could run straight through the rock above you. For example, on Zephras Isle from the Shriekling Den to Ur'endra it showed 98 yd through the hill. The line now starts on the floor you are on and walks you out, about 1,020 yd.
 - Fixed: the card's log could say it "left" a step for that same step.

@@ -60,7 +60,7 @@ ns.DUNGEON_QUESTS = {
       { 377, "Crime and Punishment", 22, "A", nil, "Councilman Millstipe, Duskwood" },
       { 378, "The Fury Runs Deep", 22, "A", nil, "Motley Garmason, Wetlands", any = { 303 } },
       { 386, "What Comes Around...", 22, "A", nil, "Guard Berton, Redridge Mountains" },
-      { 387, "Quell The Uprising", 22, "A", nil, "Warden Thelwater, Stormwind City" },
+      { 387, "Quell the Uprising", 22, "A", nil, "Warden Thelwater, Stormwind City" },
       { 388, "The Color of Blood", 22, "A", nil, "Nikova Raskol, Stormwind City" },
       { 391, "The Stockade Riots", 16, "A", nil, "Warden Thelwater, Stormwind City", any = { 389 } },
     },
@@ -183,7 +183,6 @@ ns.DUNGEON_QUESTS = {
       { 8422, "Trolls of a Feather", 50, nil, 256, "Impsy, Felwood", any = { 8421 } },
       { 8425, "Voodoo Feathers", 50, nil, 1, "Fallen Hero of the Horde, Swamp of Sorrows", any = { 8424 } },
       { 9053, "A Better Ingredient", 50, nil, 1024, "Torwa Pathfinder, Un'Goro Crater", any = { 9051 } },
-      { 96088, "In Demand - Titan Relics", 60, nil, nil, "Pix Xizzix, Stranglethorn Vale" },
     },
   },
   [129] = { -- Razorfen Downs
@@ -291,7 +290,6 @@ ns.DUNGEON_QUESTS = {
       { 84179, "Anthion's Parting Words", 58, "A", 1024, "Anthion Harmon, Eastern Plaguelands", any = { 9015 } },
       { 84187, "Anthion's Parting Words", 58, "H", 1024, "Anthion Harmon, Eastern Plaguelands", any = { 9015 } },
       { 84192, "Anthion's Parting Words", 58, "H", 64, "Anthion Harmon, Eastern Plaguelands", any = { 9015 } },
-      { 96075, "In Demand - Blackrock Legal Records", 60, nil, nil, "Pix Xizzix, Stranglethorn Vale" },
       { 97448, "Just Compensation", 58, "A", 64, "Deliana, Ironforge", any = { 8977 } },
       { 97449, "Anthion's Parting Words", 58, "A", 64, "Anthion Harmon, Eastern Plaguelands", any = { 9015 } },
     },
@@ -516,7 +514,6 @@ ns.DUNGEON_QUESTS = {
       { 8967, "The Left Piece of Lord Valthalak's Amulet", 58, nil, 1280, "Bodley", any = { 8962, 8963, 8964, 8965 } },
       { 8990, "The Right Piece of Lord Valthalak's Amulet", 58, nil, 9, "Bodley", any = { 8985, 8986, 8987, 8988 } },
       { 9319, "A Light in Dark Places", 50, nil, nil, "Festival Flamekeeper, Teldrassil" },
-      { 96076, "In Demand - Ancient Elven Curiosities", 60, nil, nil, "Pix Xizzix, Stranglethorn Vale" },
     },
   },
   [469] = { -- Blackwing Lair
@@ -552,14 +549,13 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [2959] = { -- City of Dalaran
-    ids = "92456 92457 92458 92489 96984 96986 96987 96988",
+    ids = "92456 92457 92458 92489 96984 96987 96988",
     open = {
       { 92456, "A Green Sample", 24, "A", nil, "Shylamiir, Stormwind City" },
       { 92457, "Starving Arcane", 30, "A", nil, "Image of Archmage Modera, Silverpine Forest", any = { 92432 } },
       { 92458, "Heart of Disruption", 30, "A", nil, "Image of Archmage Modera, Silverpine Forest", any = { 92432 } },
       { 92489, "Power Overwhelming", 24, "A", nil, "High Sorcerer Andromath, Stormwind City" },
       { 96984, "Heart of Disruption", 30, "H", nil, "Image of Archmage Modera, Silverpine Forest", any = { 92434 } },
-      { 96986, "The Grave Knight", 24, "H", nil, "Melisara, Hillsbrad Foothills" },
       { 96987, "Opportunistic Education", 24, "H", nil, "Rexxie Copperclutch", true },
       { 96988, "Source of Power", 24, "H", nil, "Doctor Martin Felben, Undercity" },
     },
@@ -578,7 +574,7 @@ ns.DUNGEON_QUESTS = {
     },
   },
   [2974] = { -- Blackmaw Hold
-    ids = "92065 92066 92069 92070 92343 92344 96246 97173 97198 97327 99187",
+    ids = "92065 92066 92067 92069 92070 92343 92344 96246 97173 97198 97327 99187",
     open = {
       { 92069, "Claws That Rend, Tusks that Gore", 45, nil, nil, "Ogtinc, Azshara" },
       { 92343, "Get to the Roots of It", 45, "H", nil, "Nara Wildmane, Thunder Bluff", any = { 92345, 92346 } },

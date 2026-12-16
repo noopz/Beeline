@@ -218,6 +218,7 @@ ns.PVP_QUESTS = {
   [96914] = "Warsong Gulch",
   [96915] = "Arathi Basin",
   [96916] = "Arathi Basin",
+  [96917] = "Darkspear Islands",
   [98887] = "Darkspear Islands",
   [98888] = "Darkspear Islands",
   [98889] = "Darkspear Islands",
