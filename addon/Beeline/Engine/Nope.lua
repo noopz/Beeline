@@ -64,6 +64,21 @@ function Engine.Abandoned(qs, why)
   Engine.Refresh()
   ns.Fire("FR_NOPE", qs)
 end
+-- a side trip or dungeon route you are on (you picked it: Route me, Do it now, the level-60 choices) means you want its
+-- quests after all: those you said you won't do come back. Kept dropped, every step of the trip read "won't do" and
+-- the card showed "step 0 of 15" and "route done" with the trip's quest in your log (a gnome warlock at 60 on the
+-- Infernal trip, Flawless Fel Essence and Kroshius' Infernal Core dropped on the plan before). -> how many came back
+function Engine.TripWanted(r)
+  if not (r and (r.dungeon or r.special) and ns.char and ns.char.nope and next(ns.char.nope)) then return 0 end
+  local n = 0
+  for q in pairs(ns.QuestIds(r)) do
+    if ns.Nope(q) then
+      Engine.BringBack(q); n = n + 1
+      if ns.Why then ns.Why("abandon", questName(q) .. ": on " .. tostring(r.dungeonName or r.title or r.id) .. ", the trip you picked; back on your route") end
+    end
+  end
+  return n
+end
 -- taking a quest you had dropped means you want it after all
 ns.On("QUEST_ACCEPTED", function(a, b)
   local q = type(b) == "number" and b or a -- (questID) on this client, (logIndex, questID) on older ones

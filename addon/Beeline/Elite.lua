@@ -1,7 +1,11 @@
 -- Elite quests: optional extras, never plan steps. "Add the elite quests at this point but have them be optional - if
 -- you pick it up and end up nearby or on the way, suggest on the card to find a group, or drop it / skip it; it would be
 -- better to end Hyjal with extra quests in the log than to run dry." The quests are ns.ELITE_QUESTS (EliteQuests.lua,
--- tools/gen-elite-quests.js: every objective mob an elite, from level 54, not in a dungeon).
+-- tools/gen-elite-quests.js: every objective mob an elite, or loot in an elite camp (tools/lib/elite-camp.js), any level,
+-- not in a dungeon - from level 54 only until 3.22.2, so the card added Forced Disarmament and Death to the Dragonmaw,
+-- level-30 elite camps, to a level-29 rogue's route as quests in the log the plan had no steps for).
+--   - a pick-up is offered only while the quest is takeable and not gray to you (Engine.GrayAt), and never under quest
+--     difficulty Easier (Engine.EasierOn: a soloing player); one you hold is still asked about there, so Skip can drop it.
 --   - a plan step of one is done for the plan (Engine statusRaw, Elite.OffPlan): not in your log, or in it and not kept;
 --   - near you (Elite.NEAR_YD of its giver as you pass, of its work or hand-in when you hold it) the card asks: headline
 --     "Elite: <quest>", sub-line "Group quest - do it?", buttons Yes and Skip.
@@ -21,7 +25,6 @@ local _, ns = ...
 local Elite = {}
 ns.Elite = Elite
 Elite.NEAR_YD = 250   -- yards: its giver, work or hand-in this close is "near you / on your way"
-Elite.MIN_LEVEL = 54
 local HBD = LibStub and LibStub("HereBeDragons-2.0", true)
 
 local function level() return (UnitLevel and UnitLevel("player")) or 1 end
@@ -83,7 +86,10 @@ function Elite.Suggest()
   if not mainPath(BeelineData) then return nil end
   if ns.Is(IsInInstance) or ns.Is(UnitOnTaxi, "player") or ns.Is(InCombatLockdown) or ns.Is(UnitAffectingCombat, "player") then return nil end
   local L = level()
-  if L < Elite.MIN_LEVEL - 2 or L >= 60 then return nil end
+  if L >= 60 then return nil end
+  local E = ns.Engine
+  local easier = E and E.EasierOn and E.EasierOn()
+  local gray = E and E.GrayAt and E.GrayAt(L) or -1
   local pm, px, py = ns.State.Position()
   if not pm then return nil end
   local me = wd(pm, px, py)
@@ -104,7 +110,8 @@ function Elite.Suggest()
           cand = (dw and (not dt or dw <= dt)) and w or t
         end
       -- (a pick-up only when it's takeable: your level, its earlier quests, a giver who offers it)
-      elseif L >= (e[3] or 0) and e[2] <= L + 4 and not (ns.Nope and ns.Nope(q)) and not (ns.char.skipQ and ns.char.skipQ[q])
+      -- (not gray, and never under Easier: offered as a group quest only to a player who may want one)
+      elseif not easier and L >= (e[3] or 0) and e[2] <= L + 4 and e[2] > gray and not (ns.Nope and ns.Nope(q)) and not (ns.char.skipQ and ns.char.skipQ[q])
         and (not S.PrereqsMet or S.PrereqsMet(q)) and not (ns.Avail and ns.Avail.Unavailable and ns.Avail.Unavailable(q)) then
         cand = { kind = "pick", m = e[5], x = e[6], y = e[7] }
       end

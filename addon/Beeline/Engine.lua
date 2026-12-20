@@ -2805,7 +2805,13 @@ function Engine.RefreshInner()
         -- taking in a change from the game (Engine.Coalesce): the solve runs in the background (20-40 ms of a 50 ms
         -- refresh); meanwhile the card keeps the last pick while it is still to do, else the plan's step, and moves
         -- only if the solve picks another (Engine.ShowPick)
+        -- (the last pick only while it is still what the card shows: a solve that answered "the plan's step" since - one
+        -- with no stops, one that failed - put the plan's step on the card and left that older pick as the last one.
+        -- Held again while each new solve ran, it came back for a moment and went again with the answer, every refresh:
+        -- "the card went back and forth: An Earnest Proposition / Are We There, Yeti?" - a gnome warlock at 60 in
+        -- Ironforge, both stops in Winterspring)
         local keep = ns.Next.LastPick()
+        if keep and beforeStep and steps()[keep] ~= beforeStep then keep = nil end
         local planned, list = Engine.current, steps()
         if keep then Engine.current = keep end
         -- the card holds while the solve settles (at most Engine.HOLD_SECS): else it showed the plan's step, then a

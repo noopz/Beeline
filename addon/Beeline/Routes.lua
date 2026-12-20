@@ -264,6 +264,9 @@ function ns.SelectRoute(title, quiet)
   for n = #p.history, 1, -1 do local h = p.history[n]; for _, id in ipairs(h.ids or {}) do if type(id) == "number" then table.remove(p.history, n); break end end end
   ns.char.skipped, ns.char.manualDone, ns.char.history = p.skipped, p.manualDone, p.history
   ns.char.routeId = rid
+  -- (a trip is only ever on because you picked it - ns.SavedRoute: its quests you had dropped are back, at the pick and
+  -- at the next login on it)
+  if pick and (pick.dungeon or pick.special) and ns.Engine and ns.Engine.TripWanted then ns.Engine.TripWanted(pick) end
   -- drop progress tables of routes that no longer exist
   local live = {}; for _, r in ipairs(list) do live[r.id or "none"] = true end
   for k in pairs(ns.char.progress) do if not live[k] then ns.char.progress[k] = nil end end

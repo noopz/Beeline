@@ -286,13 +286,17 @@ end
 ---------------------------------------------------------------------------------------------------------------
 -- the hooks: FR_STEP (the card changed: compare, and look again once it settled) and the arrow's hidden reason
 Moments.last, Moments.pending = nil, nil
--- a quest handed in this moment: its step reads "done" until the log's next read moves the card on (State: a fraction
--- of a second, longer while a route change's passes run). Looked at in that gap, the card "showed a done step" it was
--- about to leave (a report: What Niby Commands, handed in to Impsy right after its hand-in was added, the look 3 s
--- after that). Such a step is looked at once more, a settle later, and kept only if the card still shows it.
-Moments.handedIn = {} -- [quest] = when it was handed in
+-- a quest handed in or taken this moment: its step reads "done" at once (the game has it), but the card moves on only
+-- at the log's next read (State: a fraction of a second, longer while a route change's passes run). Looked at in that
+-- gap, the card "showed a done step" it was about to leave (reports: What Niby Commands, handed in to Impsy right after
+-- its hand-in was added, the look 3 s after that; Feathers for Binding, the last of three pick-ups taken from Elegael
+-- Thornpaw on Zephras Isle 3 s apart, taken just as the look came). Such a step is looked at once more, a settle
+-- later, and kept only if the card still shows it.
+Moments.handedIn = {} -- [quest] = when it was handed in or taken
 function Moments.NoteHandedIn(id) if id then Moments.handedIn[id] = now() end end
 ns.On("QUEST_TURNED_IN", function(id) Moments.NoteHandedIn(id) end)
+-- (QUEST_ACCEPTED: (questID) on this client, (logIndex, questID) on older ones)
+ns.On("QUEST_ACCEPTED", function(a, b) Moments.NoteHandedIn(type(b) == "number" and b or a) end)
 function Moments.JustHandedIn(q) local t = q and Moments.handedIn[q]; return t ~= nil and now() - t < Moments.SETTLE end
 function Moments.Look()
   Moments.pending = nil

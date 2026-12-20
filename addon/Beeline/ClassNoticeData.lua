@@ -77,11 +77,11 @@ ns.CLASS_NOTICES = {
     { id = "Whirlwindwarriorhorde", level = 30, name = "The Whirlwind weapon", gives = "2H weapon", first = 1791, firstName = "The Windwatcher", npc = "Klannoc Macleod", zone = "The Barrens", m = 1413, q = { 1791, 1714, 1712, 1713, 1792 } },
   },
   ["skyborne-druid"] = {
-    { id = "Moongladeskyborne", level = 10, name = "Teleport: Moonglade", first = 94912, firstName = "Child of Nature", npc = "Archmage Ansirem Runeweaver", zone = "Alterac Mountains", m = 1416, q = { 94912, 94914 } },
+    { id = "Moongladeskyborne", level = 10, name = "Child of Nature", gives = "Teleport: Moonglade", first = 94912, firstName = "Child of Nature", npc = "Archmage Ansirem Runeweaver", zone = "Alterac Mountains", m = 1416, q = { 94912, 94914 } },
     { id = "Curepoisondruidskyborne", level = 14, name = "Cure Poison", first = 6121, firstName = "Lessons Anew", npc = "Mathrengyl Bearwalker", zone = "Darnassus", m = 1457, q = { 6121, 6122, 6123, 6124 } },
   },
   ["skybornehorde-druid"] = {
-    { id = "Moongladeskybornehorde", level = 10, name = "Teleport: Moonglade", first = 94911, firstName = "Child of Nature", npc = "Muln Earthfury", zone = "Mulgore", m = 1412, q = { 94911, 94913 } },
+    { id = "Moongladeskybornehorde", level = 10, name = "Child of Nature", gives = "Teleport: Moonglade", first = 94911, firstName = "Child of Nature", npc = "Muln Earthfury", zone = "Mulgore", m = 1412, q = { 94911, 94913 } },
   },
   ["skybornehorde-shaman"] = {
     { id = "Tempestshamanhorde", level = 33, name = "The Tempest's Weapons", gives = "shaman weapon", first = 79360, firstName = "Elemental Aid", npc = "Rau Cliffrunner", zone = "Thousand Needles", m = 1441, q = { 79360, 79364, 79361, 79366, 79442 } },

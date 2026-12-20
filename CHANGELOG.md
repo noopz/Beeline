@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.22.2 - 2026-12-19
+- Fixed: quests you can't solo because their objectives sit among elite mobs were added as plain steps, for example Forced Disarmament and Death to the Dragonmaw in the Wetlands. They are now optional group quests at every level: the card asks you to find a group or skip, and never counts them for leveling. With quest difficulty set to Easier the card no longer offers them at all. If you already have one in your log, it still asks.
+- Fixed: plans used Teleport: Moonglade for druids who hadn't learned it. Skyborne druids only get it from the optional Child of Nature quest. Plans now fly to Moonglade until you have the spell, and the level-10 chat line now names the quest: "Child of Nature (Teleport: Moonglade)".
+- Fixed: on a side trip you picked, quests you had earlier said you won't do now come back. On the Infernal warlock trip the card showed no step and "route done" while Flawless Fel Essence was still in your log.
+- Fixed: the card could flip back and forth between two steps, for example An Earnest Proposition and Are We There, Yeti? while you stood in Ironforge. It now stays on the step it shows while it works out the next one.
+- Fixed: taking several quests from the same quest giver in a row could save a false "the card shows a done step" bug report. The card was right; the check now waits a moment after you take a quest.
+- Plans rebuilt, all 56. Horde plans no longer send you to solo Elixir of Agony in Hillsbrad or Dark Vessels in the Hinterlands, and Testing the Vessel is now finished before you hand it in.
+
 ## 3.22.1 - 2026-12-17
 - Plans rebuilt on QuestieDB 1.1.15 (from 1.1.14), all 56 of them. Only the parts of the route the new data touched were replanned. Alliance plans are about half an hour shorter and Horde plans about an hour shorter.
 - Fixed: a kill objective that counts several kinds of mob (What They've Done to My Peonies) was listed as the same mob twice. Each line now names its own mob: Rowdy Rose, Terrible Tulip, Malevolent Marigold.
