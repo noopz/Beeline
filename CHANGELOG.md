@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.22.4 - 2026-12-21
+- Fixed: in Moonglade the guide has you learn the flight path at your own side's flight master, not at the druid-only masters (Bunthen Plainswind, Silva Fil'naveth), who can't teach it to you.
+- Fixed: routes after Moonglade no longer count on a flight path you never learned.
+
 ## 3.22.3 - 2026-12-20
 - Fixed: a finished group (elite) quest in your log is handed in like any other stop. Since 3.22.2 the card could fly you away from its hand-in, and from other hand-ins next to it, then bring you back later.
 - Fixed: The Human, Ras Frostwhisper is offered only as a group quest, not also as a plain side quest. The Scholomance and Stratholme trips still include it.
