@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.22.3 - 2026-12-20
+- Fixed: a finished group (elite) quest in your log is handed in like any other stop. Since 3.22.2 the card could fly you away from its hand-in, and from other hand-ins next to it, then bring you back later.
+- Fixed: The Human, Ras Frostwhisper is offered only as a group quest, not also as a plain side quest. The Scholomance and Stratholme trips still include it.
+- Faster: kills and loot cost the card less work, and the group-quest offer asks the game less on each card refresh.
+
 ## 3.22.2 - 2026-12-19
 - Fixed: quests you can't solo because their objectives sit among elite mobs were added as plain steps, for example Forced Disarmament and Death to the Dragonmaw in the Wetlands. They are now optional group quests at every level: the card asks you to find a group or skip, and never counts them for leveling. With quest difficulty set to Easier the card no longer offers them at all. If you already have one in your log, it still asks.
 - Fixed: plans used Teleport: Moonglade for druids who hadn't learned it. Skyborne druids only get it from the optional Child of Nature quest. Plans now fly to Moonglade until you have the spell, and the level-10 chat line now names the quest: "Child of Nature (Teleport: Moonglade)".

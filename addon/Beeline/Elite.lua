@@ -52,6 +52,11 @@ function Elite.OffPlan(q, s)
   if not Elite.Is(q) then return false end
   if not mainPath(BeelineData) or (s and s.mergedFrom) then return false end
   if Elite.Skipped(q) then return true end
+  -- (one in your log and finished: no group left to find, its hand-in is a plain stop. Hidden, the card flew a level-47
+  -- warlock from Thorium Point to the Hinterlands past The Flame's Casing's hand-in, 283 yd off, and The Undermarket's
+  -- beside it, to come back for them later: 12 min, pick-audit --validate's sg-47 - since 3.22.2 put level-50 elites on
+  -- the list. Skip still hides it)
+  if ns.State.OnQuest(q) and ns.State.QuestReady(q) then return false end
   return not Elite.Kept(q)
 end
 local function sideOk(e)
@@ -98,9 +103,13 @@ function Elite.Suggest()
   local best
   for _, q in ipairs(index()[pm] or {}) do
     local e = ns.ELITE_QUESTS[q]
-    if not Elite.Skipped(q) and not Elite.Kept(q) and not S.IsCompleted(q) and sideOk(e) and not Elite.OnTrip(q) then
+    -- (done is asked of the game: only for a quest you hold, or one whose pick-up is in your level window - since every
+    -- level's elites are on the list, a map holds many more, and asking first cost 27 quest-API calls a hand-in)
+    if not Elite.Skipped(q) and not Elite.Kept(q) and sideOk(e) and not Elite.OnTrip(q) then
       local cand
-      if S.OnQuest(q) then
+      local on = S.OnQuest(q)
+      if on and S.IsCompleted(q) then cand = nil
+      elseif on then
         -- (held: by its work, or by its hand-in - finished or not, you hand it in there)
         local w = { kind = "work", m = e[8], x = e[9], y = e[10] }
         local t = { kind = "turnin", m = e[11], x = e[12], y = e[13] }
@@ -111,7 +120,7 @@ function Elite.Suggest()
         end
       -- (a pick-up only when it's takeable: your level, its earlier quests, a giver who offers it)
       -- (not gray, and never under Easier: offered as a group quest only to a player who may want one)
-      elseif not easier and L >= (e[3] or 0) and e[2] <= L + 4 and e[2] > gray and not (ns.Nope and ns.Nope(q)) and not (ns.char.skipQ and ns.char.skipQ[q])
+      elseif not easier and L >= (e[3] or 0) and e[2] <= L + 4 and e[2] > gray and not S.IsCompleted(q) and not (ns.Nope and ns.Nope(q)) and not (ns.char.skipQ and ns.char.skipQ[q])
         and (not S.PrereqsMet or S.PrereqsMet(q)) and not (ns.Avail and ns.Avail.Unavailable and ns.Avail.Unavailable(q)) then
         cand = { kind = "pick", m = e[5], x = e[6], y = e[7] }
       end

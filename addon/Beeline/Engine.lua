@@ -2731,7 +2731,9 @@ function Engine.Refresh()
 end
 -- the login catch-up stays quiet; tests switch it to see the completion cue
 function Engine.SetQuiet(q) local was = quiet; quiet = q and true or false; return was end
+Engine.refreshGen = 0 -- (one more each refresh: what a refresh may have changed is looked at again - Focus.lua's count window)
 function Engine.RefreshInner()
+  Engine.refreshGen = Engine.refreshGen + 1
   -- (a 60 on the plan: done - no place, no solve, no trips; the card shows "Route done - level 60")
   if Engine.Capped() then
     Engine.Compute()

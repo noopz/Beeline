@@ -309,33 +309,47 @@ function Engine.SameStop(a, b)
 end
 -- kills / loot counting for a later objective: that's what you're doing (FR_PROGRESS: only a count moved)
 local staySaid -- (the card stayed on a near kill step for a far one's count: said once a pair)
-local function countsMoved()
-  local planned = Engine.planned or Engine.current
-  if not planned or Engine.view then return end
-  local list = steps()
+-- the window a count is looked for in, kept from one count to the next: a count moving (FR_PROGRESS) changes no step's
+-- status but its own objective's (asked again below), so the steps up to the window's end are walked again only after
+-- a change of your quests (FR_STATE), a refresh, a new place in the plan or card step, a new route state or level. A walk past a
+-- run of done steps read 50-61 statuses every kill and loot (the human paladin at 38; the loot budget is 1 ms)
+local win = {}
+local function windowFrom(planned, list)
+  local cur, lvl = Engine.current, UnitLevel and UnitLevel("player")
+  if win.js and win.planned == planned and win.cur == cur and win.list == list and win.lgen == (list._gen or 0) and win.sgen == Engine.stateGen and win.rgen == Engine.refreshGen and win.lvl == lvl then return win.js end
   -- the planned step too: its loot counting means you're on it (UpdateFocus never jumps past it then), and if the card
   -- had moved on to another step, it comes back
   local js = Engine.Upcoming(planned, WINDOW); table.insert(js, 1, planned)
   -- (and the card's step when the solve picked another: otherwise farming it set no hold and the card could leave)
-  local cur = Engine.current
   if cur and cur ~= planned then local seen = false; for _, j in ipairs(js) do if j == cur then seen = true end end; if not seen then js[#js + 1] = cur end end
+  win = { js = js, planned = planned, cur = cur, list = list, lgen = list._gen or 0, sgen = Engine.stateGen, rgen = Engine.refreshGen, lvl = lvl }
+  return js
+end
+local function countsMoved()
+  local planned = Engine.planned or Engine.current
+  if not planned or Engine.view then return end
+  local list = steps()
   local moved, where = {}, nil
-  for _, j in ipairs(js) do
-    local s = list[j]
-    if s and s.k == "obj" and not Engine.IsDone(j) then
-      local o = Engine.ObjectiveFor(s)
-      local k = key(j)
-      if o and o.have then
-        if lastHave[k] and o.have > lastHave[k] and not o.finished then
-          where = where or whereNow()
-          progressAt[k] = GetTime()
-          progressWhere[k] = where
-          moved[#moved + 1] = j
+  -- (one read pass: each step's status once - the window's steps were each worked out again by the loop below)
+  Engine.ReadPass(function()
+    local js = windowFrom(planned, list)
+    for _, j in ipairs(js) do
+      local s = list[j]
+      if s and s.k == "obj" and not Engine.IsDone(j) then
+        local o = Engine.ObjectiveFor(s)
+        local k = key(j)
+        if o and o.have then
+          if lastHave[k] and o.have > lastHave[k] and not o.finished then
+            where = where or whereNow()
+            progressAt[k] = GetTime()
+            progressWhere[k] = where
+            moved[#moved + 1] = j
+          end
+          lastHave[k] = o.have
         end
-        lastHave[k] = o.have
       end
     end
-  end
+  end)
   if #moved == 0 then return end
   -- which one the card takes: the step nearest to where the count moved. A quest's objectives are often placed at
   -- different camps (Threat of the Winterfall: Pathfinders and Totemics at the camp by Donova, Den Watchers at the
@@ -365,9 +379,9 @@ local function countsMoved()
   elseif Engine.focus == j then Engine.focusWhy = "progress" -- shown for being here, now also counting: hold it as such
   else setFocus(j, "you are making progress on it", "progress") end -- (the card's own pick too: held while you farm it)
 end
-ns.On("FR_STATE", countsMoved)
+ns.On("FR_STATE", function(...) win = {}; return countsMoved(...) end)
 ns.On("FR_PROGRESS", countsMoved)
-local function forgetProgress() Engine.focus = nil; wipe(lastHave); wipe(progressAt); wipe(progressWhere) end
+local function forgetProgress() win = {}; Engine.focus = nil; wipe(lastHave); wipe(progressAt); wipe(progressWhere) end
 ns.On("FR_ROUTE_CHANGED", forgetProgress)
 ns.OnFreshSession(function() forgetProgress(); wipe(watchAt); shortcutSeen = nil end)
 -- did your kills or loot count for this step lately (Engine.PROGRESS_HOLD), or are you still where they counted
