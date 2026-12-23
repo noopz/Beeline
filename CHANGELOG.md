@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.22.5 - 2026-12-23
+- Behind the scenes: flight masters are read from one list everywhere, so Bluebell in Mount Hyjal counts in every check. Your guide and plans are unchanged.
+
 ## 3.22.4 - 2026-12-21
 - Fixed: in Moonglade the guide has you learn the flight path at your own side's flight master, not at the druid-only masters (Bunthen Plainswind, Silva Fil'naveth), who can't teach it to you.
 - Fixed: routes after Moonglade no longer count on a flight path you never learned.
